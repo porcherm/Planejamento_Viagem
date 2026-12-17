@@ -839,7 +839,12 @@ const FIREBASE_CONFIG = {
 };
 const SDK_FIREBASE = "https://www.gstatic.com/firebasejs/13.5.1/";
 // O SDK só é baixado quando a página Álbum é aberta.
-const importarModulo = new Function("u", "return import(u)");
+const importarModulo = (u) => {
+    const carregar = window.importarSdk;
+    if (typeof carregar !== "function")
+        return Promise.reject(new TypeError("Não consegui carregar a Firebase (módulo ausente)."));
+    return carregar(u);
+};
 let conexao = null;
 function conectar() {
     if (conexao)

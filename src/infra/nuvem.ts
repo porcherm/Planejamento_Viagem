@@ -43,7 +43,11 @@ interface Nuvem {
 }
 
 // O SDK só é baixado quando a página Álbum é aberta.
-const importarModulo = new Function("u", "return import(u)") as (u: string) => Promise<Qualquer>;
+const importarModulo = (u: string): Promise<Qualquer> => {
+  const carregar = (window as Qualquer).importarSdk;
+  if (typeof carregar !== "function") return Promise.reject(new TypeError("Não consegui carregar a Firebase (módulo ausente)."));
+  return carregar(u);
+};
 let conexao: Promise<Nuvem> | null = null;
 
 function conectar(): Promise<Nuvem> {
