@@ -1,8 +1,10 @@
 rules_version = '2';
 
 // Regras do banco do Álbum (Cloud Firestore).
-// Qualquer pessoa com conta Google (e-mail verificado) pode entrar e criar álbuns,
-// mas cada álbum e suas fotos só podem ser vistos, alterados ou apagados por quem os criou.
+// Qualquer pessoa com conta Google (e-mail verificado) pode entrar e criar álbuns.
+// Cada álbum guarda quem o criou (dono) e a lista de e-mails com quem foi compartilhado (membros).
+//  - O dono vê, renomeia, compartilha e apaga o álbum e as fotos.
+//  - Os membros veem o álbum e podem adicionar fotos. Não apagam nada nem mudam o compartilhamento.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -10,10 +12,21 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
-    // Quem criou o álbum (guardado no próprio documento do álbum).
-    function dono(album) {
-      return logado()
-        && get(/databases/$(database)/documents/albuns/$(album)).data.criadoPor == request.auth.uid;
+    function email() {
+      return request.auth.token.email.lower();
+    }
+
+    function ehDono(dados) {
+      return dados.criadoPor == request.auth.uid;
+    }
+
+    function ehMembro(dados) {
+      return email() in dados.get('membros', []);
+    }
+
+    // Dados do álbum pai, para as regras das fotos.
+    function pai(album) {
+      return get(/databases/$(database)/documents/albuns/$(album)).data;
     }
 
     // Imagem JPEG em base64, abaixo do limite de tamanho.
@@ -23,33 +36,54 @@ service cloud.firestore {
         && valor.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
     }
 
+    function nomeValido(nome) {
+      return nome is string && nome.size() > 0 && nome.size() <= 80;
+    }
+
     match /albuns/{album} {
-      allow read, delete: if logado() && resource.data.criadoPor == request.auth.uid;
+      allow read: if logado() && (ehDono(resource.data) || ehMembro(resource.data));
+      allow delete: if logado() && ehDono(resource.data);
+
       allow create: if logado()
-        && request.resource.data.criadoPor == request.auth.uid
-        && request.resource.data.nome is string
-        && request.resource.data.nome.size() > 0
-        && request.resource.data.nome.size() <= 80
+        && ehDono(request.resource.data)
+        && nomeValido(request.resource.data.nome)
+        && request.resource.data.donoNome is string
+        && request.resource.data.donoNome.size() <= 100
+        && request.resource.data.membros == []
         && request.resource.data.total == 0
         && request.resource.data.capa == '';
+
+      // O dono muda nome, membros, total e capa; ninguém troca o dono.
       allow update: if logado()
-        && resource.data.criadoPor == request.auth.uid
-        && request.resource.data.criadoPor == request.auth.uid
-        && request.resource.data.nome is string
-        && request.resource.data.nome.size() > 0
-        && request.resource.data.nome.size() <= 80
+        && ehDono(resource.data)
+        && ehDono(request.resource.data)
+        && nomeValido(request.resource.data.nome)
+        && request.resource.data.get('membros', []) is list
+        && request.resource.data.get('membros', []).size() <= 20
+        && request.resource.data.total is int
+        && request.resource.data.total >= 0
+        && (request.resource.data.capa == '' || imagem(request.resource.data.capa, 200000));
+
+      // Um membro só mexe no total e na capa (ao enviar uma foto).
+      allow update: if logado()
+        && ehMembro(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['total', 'capa'])
         && request.resource.data.total is int
         && request.resource.data.total >= 0
         && (request.resource.data.capa == '' || imagem(request.resource.data.capa, 200000));
 
       // Miniaturas (grade) e fotos grandes ficam separadas.
       match /fotos/{foto} {
-        allow read, delete: if dono(album);
-        allow create: if dono(album) && imagem(request.resource.data.mini, 200000);
+        allow read: if logado() && (ehDono(pai(album)) || ehMembro(pai(album)));
+        allow create: if logado() && (ehDono(pai(album)) || ehMembro(pai(album)))
+          && imagem(request.resource.data.mini, 200000);
+        allow delete: if logado() && ehDono(pai(album));
       }
       match /originais/{foto} {
-        allow read, delete: if dono(album);
-        allow create: if dono(album) && imagem(request.resource.data.dados, 1000000);
+        allow read: if logado() && (ehDono(pai(album)) || ehMembro(pai(album)));
+        allow create: if logado() && (ehDono(pai(album)) || ehMembro(pai(album)))
+          && imagem(request.resource.data.dados, 1000000);
+        allow delete: if logado() && ehDono(pai(album));
       }
     }
   }

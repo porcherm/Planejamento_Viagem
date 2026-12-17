@@ -21,6 +21,9 @@ interface Album {
   nome: string;
   capa: string;
   total: number;
+  dono: boolean; // este álbum é meu (senão, foi compartilhado comigo)
+  donoNome: string;
+  membros: string[]; // e-mails com quem o álbum foi compartilhado
 }
 interface Foto {
   id: string;
@@ -85,6 +88,11 @@ async function sairDaConta(): Promise<void> {
 }
 
 // Identificador da conta que está usando o álbum: cada pessoa só enxerga o que criou.
+async function emailAtual(): Promise<string> {
+  const n = await conectar();
+  return ((n.auth.currentUser && n.auth.currentUser.email) || "").toLowerCase();
+}
+
 async function contaAtual(): Promise<string> {
   const n = await conectar();
   return (n.auth.currentUser && n.auth.currentUser.uid) || "";
@@ -94,21 +102,44 @@ async function contaAtual(): Promise<string> {
 const IMAGEM_VALIDA = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 const imagemOk = (s: unknown): s is string => typeof s === "string" && IMAGEM_VALIDA.test(s);
 
+// Junta os álbuns que criei com os que foram compartilhados comigo (duas consultas).
 async function observarAlbuns(aoMudar: (l: Album[]) => void, aoFalhar: (e: unknown) => void): Promise<() => void> {
   const n = await conectar();
-  const q = n.fs.query(n.fs.collection(n.db, "albuns"), n.fs.where("criadoPor", "==", await contaAtual()));
-  return n.fs.onSnapshot(
-    q,
-    (snap: Qualquer) => {
-      // Mais novos primeiro; um álbum recém-criado ainda sem data do servidor vem no topo.
-      const quando = (x: Qualquer) => (x.criadoEm && x.criadoEm.toMillis ? x.criadoEm.toMillis() : Infinity);
-      const itens = snap.docs.map((d: Qualquer) => ({ d, x: d.data() })).sort((a: Qualquer, b: Qualquer) => quando(b.x) - quando(a.x));
-      aoMudar(
-        itens.map(({ d, x }: Qualquer) => ({ id: d.id, nome: comoTexto(x.nome) || "Sem nome", capa: imagemOk(x.capa) ? x.capa : "", total: Number(x.total) || 0 }))
-      );
-    },
-    aoFalhar
-  );
+  const uid = await contaAtual();
+  const email = await emailAtual();
+  const colecao = n.fs.collection(n.db, "albuns");
+  const partes: Map<string, Qualquer>[] = [new Map(), new Map()];
+  const emitir = (): void => {
+    const todos = new Map<string, Qualquer>([...partes[0], ...partes[1]]);
+    // Mais novos primeiro; um álbum recém-criado ainda sem data do servidor vem no topo.
+    const quando = (x: Qualquer) => (x.criadoEm && x.criadoEm.toMillis ? x.criadoEm.toMillis() : Infinity);
+    const itens = [...todos].sort((a, b) => quando(b[1]) - quando(a[1]));
+    aoMudar(
+      itens.map(([id, x]) => ({
+        id,
+        nome: comoTexto(x.nome) || "Sem nome",
+        capa: imagemOk(x.capa) ? x.capa : "",
+        total: Number(x.total) || 0,
+        dono: x.criadoPor === uid,
+        donoNome: comoTexto(x.donoNome),
+        membros: Array.isArray(x.membros) ? x.membros.filter((m: unknown): m is string => typeof m === "string") : [],
+      }))
+    );
+  };
+  const ouvir = (q: Qualquer, i: number): (() => void) =>
+    n.fs.onSnapshot(
+      q,
+      (snap: Qualquer) => {
+        partes[i] = new Map(snap.docs.map((d: Qualquer) => [d.id, d.data()]));
+        emitir();
+      },
+      aoFalhar
+    );
+  const parar = [
+    ouvir(n.fs.query(colecao, n.fs.where("criadoPor", "==", uid)), 0),
+    ouvir(n.fs.query(colecao, n.fs.where("membros", "array-contains", email)), 1),
+  ];
+  return () => parar.forEach((p) => p());
 }
 
 async function criarAlbum(nome: string): Promise<string> {
@@ -119,6 +150,8 @@ async function criarAlbum(nome: string): Promise<string> {
     total: 0,
     criadoEm: n.fs.serverTimestamp(),
     criadoPor: await contaAtual(),
+    donoNome: (n.auth.currentUser && (n.auth.currentUser.displayName || n.auth.currentUser.email)) || "",
+    membros: [],
   });
   return ref.id;
 }
@@ -126,6 +159,12 @@ async function criarAlbum(nome: string): Promise<string> {
 async function renomearAlbum(id: string, nome: string): Promise<void> {
   const n = await conectar();
   await n.fs.updateDoc(n.fs.doc(n.db, "albuns", id), { nome });
+}
+
+// Só o dono muda a lista de e-mails que enxergam o álbum.
+async function compartilharAlbum(id: string, membros: string[]): Promise<void> {
+  const n = await conectar();
+  await n.fs.updateDoc(n.fs.doc(n.db, "albuns", id), { membros });
 }
 
 // Apaga as fotos (miniaturas e originais) e depois o álbum.
@@ -197,7 +236,7 @@ async function apagarFoto(album: string, foto: string, novaCapa: string | null):
 function mensagemDeErro(e: unknown): string {
   const codigo = e && typeof e === "object" && "code" in e ? String((e as Qualquer).code) : "";
   if (codigo === "auth/popup-closed-by-user" || codigo === "auth/cancelled-popup-request") return "";
-  if (codigo === "permission-denied") return "Sem permissão para isso. Entre com a conta que criou este álbum.";
+  if (codigo === "permission-denied") return "Sem permissão para isso. Só quem criou o álbum pode fazer esta alteração.";
   if (codigo === "unavailable" || codigo === "auth/network-request-failed") return "Sem conexão com a internet. Tente de novo.";
   if (codigo === "auth/unauthorized-domain") return "Este endereço não está autorizado a fazer login. Use o site planejamento-viagem-app.web.app.";
   if (codigo === "auth/configuration-not-found" || codigo === "auth/operation-not-allowed")

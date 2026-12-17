@@ -62,12 +62,13 @@ Antes de viajar, confirme as marés na tábua oficial da Marinha.
 
 ### Álbum de fotos
 
-No topo da página, **📷 Álbum** abre os seus álbuns. As fotos ficam guardadas na Firebase, ligadas à sua conta Google, então você as vê de qualquer aparelho em que entrar. Qualquer pessoa pode entrar com a própria conta, mas cada uma vê só o que criou.
+No topo da página, **📷 Álbum** abre os seus álbuns. As fotos ficam guardadas na Firebase, ligadas à sua conta Google, então você as vê de qualquer aparelho em que entrar. Qualquer pessoa pode entrar com a própria conta, mas cada uma vê só o que criou ou o que foi compartilhado com ela.
 
 1. Toque em **Entrar com Google**.
 2. Toque no quadrado com **+** para criar um álbum: dê um nome e escolha as fotos (ou arraste para a janela, no computador).
 3. Toque num álbum para ver as fotos. Dentro dele, **+ Adicionar fotos** envia mais, e tocar numa foto abre em tela cheia, com **⬇️ Baixar** e **🗑️ Apagar**.
 4. **✏️ Renomear** e **🗑️ Apagar álbum** ficam no topo do álbum. Apagar pede um segundo toque.
+5. **👥 Compartilhar** (só para quem criou o álbum): digite o e-mail Google da pessoa e toque em **Adicionar pessoa**. Ela entra no site com essa conta, vê o álbum na lista (marcado com **👥 de Fulano**) e pode enviar fotos. Quem recebeu não renomeia, não apaga e não muda quem participa. Para tirar o acesso, toque em **Remover** (dois toques). Dá para compartilhar com até 20 pessoas por álbum, e **🔗 Copiar link do álbum** manda o endereço para elas abrirem.
 
 As fotos são reduzidas antes de enviar (até 1600 px no lado maior), para caber no plano gratuito da Firebase. O álbum só funciona no site publicado: https://planejamento-viagem-app.web.app/#album
 
@@ -158,7 +159,13 @@ A viagem de cada pessoa fica no navegador dela. Só o Álbum usa o banco (Cloud 
 
 ### Quem pode usar o álbum
 
-Qualquer conta Google com e-mail verificado. Não há lista de liberados. As regras (`backend/firestore.rules`) gravam em cada álbum a conta que o criou e só deixam essa conta ver, alterar ou apagar o álbum e as fotos dele. Também só aceitam imagens JPEG dentro do limite de tamanho.
+Qualquer conta Google com e-mail verificado. Não há lista de liberados. As regras (`backend/firestore.rules`) gravam em cada álbum a conta que o criou (dono) e a lista de e-mails com quem foi compartilhado (membros):
+
+- o **dono** vê, renomeia, compartilha e apaga o álbum e as fotos;
+- os **membros** veem o álbum e podem enviar fotos, mas não apagam nada nem mudam o compartilhamento;
+- qualquer outra conta não vê nada.
+
+As regras também só aceitam imagens JPEG dentro do limite de tamanho.
 
 ### Login com Google (configuração única)
 
