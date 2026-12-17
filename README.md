@@ -1,43 +1,92 @@
 # Cronograma_Viagens
 
-Planner de viagem interativo para a família organizar e acompanhar um roteiro de cinco dias pelo litoral de Pernambuco e Alagoas: Carneiros, Maragogi e Ilha de Santo Aleixo, de 23 a 27 de outubro de 2027.
+Planner de viagem para montar e acompanhar um roteiro dia a dia: destino, datas, paradas, restaurantes, trechos de carro, marés e mala. Funciona no navegador, sem cadastro e sem instalar nada.
+
+Na primeira visita aparece uma viagem de exemplo, cinco dias por Carneiros, Maragogi e Santo Aleixo (PE/AL). Dá para editá-la ou começar uma viagem nova do zero.
 
 **Site:** https://porcherm.github.io/Planejamento_Viagem/
 
-## O que dá para fazer
+## Como usar
 
-- Ver a contagem regressiva até a viagem.
-- Navegar pelo roteiro dia a dia, com horários, paradas e sugestões de restaurantes.
-- Abrir os locais no Google Maps.
-- Consultar as marés, os trechos de carro e o mapa esquemático.
-- Marcar o que já foi feito e filtrar entre todas, pendentes e feitas.
-- Montar a mala de praia.
-- Copiar o resumo do progresso para o WhatsApp.
-- Enviar as marcações por link (disponível quando a página é aberta por um endereço `http` ou `https`).
+### Ver e acompanhar o roteiro
 
-As marcações e a mala ficam salvas no próprio navegador de cada pessoa.
+- Toque nas abas para trocar de dia e numa parada para ver os detalhes.
+- Marque o círculo ao lado de cada parada quando ela for feita. Os filtros mostram todas, só as pendentes ou só as feitas.
+- Toque nos itens da mala que já foram guardados.
+- **📋 Copiar resumo pro WhatsApp** copia o roteiro com o progresso para colar numa conversa.
+
+### Editar a viagem ou criar outra
+
+1. Toque em **✏️ Editar viagem**, no canto de baixo da tela, ou em **✏️ Editar ou criar outra viagem**, na capa.
+2. A página vira um formulário: cada texto aparece num campo que pode ser mudado.
+3. Toque em **✓ Pronto** para voltar a ver o roteiro.
+
+Tudo é salvo sozinho no navegador, a cada letra digitada.
+
+| O que mudar | Onde |
+| --- | --- |
+| Nome da viagem, primeiro dia, quem vai, hospedagem, frase da capa | Cartão **Editando a viagem**, no topo |
+| Incluir um dia | Aba **➕ Dia** |
+| Nome, selo de destaque, observação e maré baixa do dia | Cartão do dia |
+| Mudar a ordem ou excluir um dia | **◀ Antes**, **Depois ▶** e **🗑️ Excluir dia** |
+| Paradas, restaurantes e busca no Google Maps | **📍 Paradas do dia** e **➕ Adicionar parada** |
+| Trechos de carro e total do dia | Cartão **🚗 Trechos de carro** |
+| Itens da mala | Cartão **🎒 Mala** |
+| Mapa esquemático | Cartão **🗺️ Mapa esquemático** |
+
+Dicas:
+
+- As datas de todos os dias saem do **Primeiro dia**. A contagem regressiva da capa também.
+- **Maré baixa** é opcional. Se preenchida, o dia mostra a faixa da maré seca, de 2 h antes a 2 h depois. Sem nenhuma maré, a tabela vira **Resumo dos dias**.
+- As tabelas do fim da página se montam sozinhas a partir dos dias.
+- Para excluir, toque duas vezes no botão: o primeiro toque pede confirmação.
+- Campo vazio não aparece no roteiro. O mapa esquemático some se ficar em branco.
+
+### Começar de novo, salvar e compartilhar
+
+No cartão **Editando a viagem**:
+
+- **📄 Começar viagem nova:** abre uma viagem em branco, com um dia.
+- **🌴 Ver a viagem de exemplo:** volta ao roteiro de exemplo.
+- **⬇️ Salvar em arquivo:** baixa a viagem num arquivo `.json`, como cópia de segurança.
+- **⬆️ Abrir arquivo:** carrega uma viagem salva assim.
+- **🔗 Copiar link da viagem:** cria um link que leva a viagem inteira. Quem abrir escolhe se quer carregá-la.
+
+Ao trocar de viagem, aparece um botão **↩️ Desfazer** por alguns segundos.
+
+Cada navegador guarda a sua própria cópia. Para a família ver a mesma viagem, mande o link ou o arquivo. **Copiar link com marcações**, no cartão de progresso, passa só o que já foi feito.
+
+Os links só funcionam com a página aberta pelo site. Com o arquivo aberto direto do computador, use o arquivo `.json`.
 
 Antes de viajar, confirme as marés na tábua oficial da Marinha.
 
 ## Como abrir
 
-Clique duas vezes em `frontend/index.html`. Não é preciso instalar nada.
+Abra o site, ou clique duas vezes em `frontend/index.html`.
 
-## Tecnologias
+## Para quem vai mexer no código
 
-HTML, CSS e TypeScript, sem servidor nem banco de dados.
+HTML, CSS e TypeScript, sem servidor nem banco de dados. A viagem inteira é um objeto `Viagem`, definido em [frontend/src/domain/tipos.ts](frontend/src/domain/tipos.ts). Ele fica salvo no `localStorage` e é o mesmo formato do arquivo `.json`.
 
-## Pastas
+### Pastas
 
 - `frontend/css`: visual
-- `frontend/src/domain`: dados do roteiro, marés e mala
-- `frontend/src/ui`: partes da tela
-- `frontend/src/app`: cliques e contagem regressiva
-- `frontend/src/infra`: o que fica salvo no navegador
+- `frontend/src/domain`: formato dos dados, regras (datas, validação) e a viagem de exemplo
+- `frontend/src/ui`: telas de visualização (`tela.ts`) e de edição (`editor.ts`)
+- `frontend/src/app`: cliques, digitação, capa e contagem regressiva
+- `frontend/src/infra`: o que fica salvo no navegador, arquivo e link
 - `frontend/src/shared`: funções de apoio
 - `frontend/js`: JavaScript gerado (não editar)
 
-## Depois de editar o TypeScript
+### Como a edição funciona
+
+Cada campo do modo edição tem um `data-e` com o caminho do dado, por exemplo `dias.0.paradas.2.titulo`. Ao digitar, `app/eventos.ts` grava o valor nesse caminho e salva. Os botões usam `data-a` (`add`, `del`, `up`, `down`) sobre o mesmo tipo de caminho.
+
+Todo texto digitado passa por `esc()` antes de entrar no HTML. Viagens vindas de arquivo ou de link passam por `normalizar()`, que corrige ou descarta dados inválidos.
+
+Para mudar a viagem de exemplo, edite [frontend/src/domain/exemplo.ts](frontend/src/domain/exemplo.ts). Outra opção é montar a viagem na tela, salvar em arquivo e colar o conteúdo ali.
+
+### Depois de editar o TypeScript
 
 Precisa do Node.js instalado.
 
