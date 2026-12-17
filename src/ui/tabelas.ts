@@ -1,13 +1,30 @@
-$("#mares").innerHTML="<tr><th>Data</th><th>Destino</th><th>Saída</th><th>Estrada (ida)</th><th>Maré baixa diurna</th></tr>"+[
-["23/10 (Sáb)","Chegada + Prime Beach","Voo 11h45","Aeroporto → Carneiros (~1h30)","Chegada à tarde (subindo)"],
-["24/10 (Dom)","Maragogi + Antunes","07h30","~52,2 km · ~1h10 (Sul)","11h10 (0,12 m)"],
-["25/10 (Seg)","Campas e Tamandaré","09h30","~5 a 8 km · 10–15 min","11h51 (0,19 m)"],
-["26/10 (Ter)","Ilha de Santo Aleixo","08h30","~37,3 km · ~1h14 (Norte)","12h29 (0,30 m)"],
-["27/10 (Qua)","Boca da Barra / Guadalupe","09h00","~5 a 12 km · 10–20 min","Madrugada (dia livre)"]].map(l=>"<tr>"+l.map(c=>`<td>${c}</td>`).join("")+"</tr>").join("");
-$("#gastro").innerHTML="<tr><th>Restaurante</th><th>Onde fica</th><th>Melhor momento</th><th>Destaque</th></tr>"+[
-["Tapera do Sabor","Centro de Tamandaré","Jantar (Dias 1 ou 3)","Ótimo custo-benefício, casquinha de siri e camarão crocante"],
-["Mustako / Jobar","Praia dos Carneiros","Almoço (Dia 1)","Pé na areia sem exigir day use caro"],
-["Antunes Beach","Praia de Antunes (AL)","Almoço (Dia 2)","Estrutura organizada, frutos do mar"],
-["Mirapraia / Solar","Orla de Tamandaré","Almoço (Dia 3)","Frente-mar tranquilo, bem servido e preço justo"],
-["Casa da Moranga","Tamandaré","Jantar (Dia 2 ou 4)","Morangas recheadas com camarão ou carne"],
-["Apoio na Ilha / Bistrô","Sto. Aleixo / Sirinhaém","Almoço (Dia 4)","Encomendar o peixe na chegada à ilha"]].map(l=>"<tr>"+l.map(c=>`<td>${c}</td>`).join("")+"</tr>").join("");
+// ---------- tabelas de resumo, montadas a partir dos dias ----------
+const tabela = (cabecalho: string[], linhas: string[][]): string =>
+  "<tr>" + cabecalho.map((c) => `<th>${esc(c)}</th>`).join("") + "</tr>" +
+  linhas.map((l) => "<tr>" + l.map((c) => `<td>${esc(c)}</td>`).join("") + "</tr>").join("");
+
+function renderTabelas(): void {
+  const temMare = viagem.dias.some((d) => d.mareBaixa);
+  $("#resumoTit").textContent = temMare ? "🌊 Marés e deslocamentos" : "📅 Resumo dos dias";
+  const cab = ["Data", "Dia", "Saída", "Primeiro trecho", "Total"].concat(temMare ? ["Maré baixa"] : []);
+  const linhas = viagem.dias.map((d, i) => {
+    const dt = dataDoDia(viagem, i);
+    return [
+      dt ? `${ddmm(dt)} (${semana(dt)})` : `Dia ${i + 1}`,
+      d.titulo || `Dia ${i + 1}`,
+      d.paradas[0]?.hora || "",
+      d.trechos[0]?.distancia || "",
+      d.total,
+    ].concat(temMare ? [d.mareBaixa ? formatarHora(d.mareBaixa) : "—"] : []);
+  });
+  $("#mares").innerHTML = tabela(cab, linhas);
+  $("#notaMare").hidden = !temMare;
+
+  const restaurantes = viagem.dias.flatMap((d, i) =>
+    d.paradas.flatMap((p) =>
+      p.restaurantes.filter((r) => r.nome.trim()).map((r) => [r.nome, r.onde, `${p.tipo || p.titulo || "Parada"} (Dia ${i + 1})`, r.pedir])
+    )
+  );
+  $("#gastro").innerHTML = tabela(["Restaurante", "Onde fica", "Quando", "Sugestão"], restaurantes);
+  $("#gastroCard").hidden = !restaurantes.length;
+}

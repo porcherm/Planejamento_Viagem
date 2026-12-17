@@ -1,3 +1,4 @@
 // Início da página
 render();
-renderMala();
+lerLink();
+window.addEventListener("hashchange", () => lerLink());

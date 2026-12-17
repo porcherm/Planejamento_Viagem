@@ -67,7 +67,7 @@ footer svg.ic{width:32px;height:32px}
 .onda{animation:onda 4s linear infinite}@keyframes onda{to{transform:translateX(40px)}}
 .balanca{animation:sobe 2.6s ease-in-out infinite alternate}@keyframes sobe{to{transform:translateY(3px)}}
 .nada{animation:nada 3s ease-in-out infinite alternate}@keyframes nada{to{transform:translateX(-10px)}}
-.voa{animation:voa 3s ease-in-out infinite alternate}@keyframes voa{to{transform:translate(70px,-6px)}}
+.voa{animation:voa 16s linear infinite}@keyframes voa{from{transform:translate(-240px,-10px)}to{transform:translate(400px,22px)}}
 .faixa{height:12px;border-radius:8px;margin-top:12px;background:linear-gradient(90deg,#1f8a94,#a5dcc9,#efd9a8,#a5dcc9,#1f8a94);position:relative}
 .faixa span{position:absolute;left:50%;top:-4px;width:2px;height:20px;background:var(--tx)}
 .horas{display:flex;justify-content:space-between;font-size:.8rem;color:var(--sub);margin-top:4px}
@@ -101,3 +101,58 @@ nav button{border-radius:12px;font-size:.82rem}
 .ponto::before{display:none}
 .eixo div{background:#dff5f6}
 footer{font-size:1.3rem}
+
+/* capa: segundo botão */
+#capa .sec{display:flex;margin:12px auto 0;background:#fffffff2;border-color:#12363d;color:#12363d}
+
+/* abas: cabem quantos dias a viagem tiver */
+nav{display:flex;overflow-x:auto;scrollbar-width:thin}
+nav button{flex:1 0 68px;white-space:nowrap}
+nav .maisDia{border-style:dashed;background:transparent}
+
+/* aviso de link recebido */
+.avisoLink{background:#fff7e0}
+
+/* botão fixo de edição e avisos rápidos */
+main{padding-bottom:104px}
+.fab{position:fixed;right:16px;bottom:16px;z-index:10;min-height:52px;padding:12px 20px;font-size:1rem;background:#06707c;border-color:#06707c;color:#fff;box-shadow:0 6px 18px #0b596040}
+body.editando .fab{background:var(--verde);border-color:var(--verde)}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:15;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 32px);background:var(--tx);color:#fff;border-radius:12px;padding:10px 16px;box-shadow:0 6px 18px #0b596040;font-size:.9rem}
+#toast button{min-height:32px;padding:4px 12px;background:transparent;border-color:#fff;color:#fff;flex:none}
+
+/* modo edição */
+.soEdicao{display:none}
+body.editando .soEdicao{display:block}
+h3{font-size:1rem;margin:20px 0 4px;color:var(--tx)}
+.secEd{margin:24px 0 0}
+.dicaEd{background:#fff7e0;border-radius:12px;padding:10px 12px;font-size:.9rem;margin-top:8px}
+.campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:12px}
+.campo{display:flex;flex-direction:column;gap:4px;font-size:.8rem;font-weight:700;color:var(--sub);min-width:0}
+.campo.larg{grid-column:1/-1}
+.campo small{font-weight:400;font-size:.78rem}
+.campo input,.campo textarea,.campo select{width:100%;min-height:42px;margin:0;font:inherit;font-size:.95rem;font-weight:400;color:var(--tx);background:#fff;border:2px solid #cfe9ec;border-radius:10px;padding:8px 10px}
+.campo textarea{height:auto;resize:vertical}
+.campo input:focus,.campo textarea:focus,.campo select:focus{border-color:var(--mar);outline:none}
+.topo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.topo h2{margin:0}
+.acoes{display:flex;flex-wrap:wrap;gap:4px}
+button.ico{min-width:40px;padding:8px;justify-content:center}
+button.perigo{border-color:#e8836b;color:#a8391f}
+button:disabled{opacity:.35;cursor:not-allowed}
+button.add{margin-top:12px;border-style:dashed;background:#ffffffb3}
+.bloco{background:#fff;border-radius:16px;box-shadow:0 3px 12px #0b59601a;padding:16px;margin-top:12px;border-left:4px solid var(--mar)}
+#mapaCard .bloco{box-shadow:none;background:var(--fundo)}
+.rests{margin-top:16px;padding-top:12px;border-top:1px solid var(--fio)}
+.mini{display:block;font-size:.9rem}
+.linhaEd{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;align-items:end;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:4px;background:#dff5f6;color:#06707c;border-radius:99px;padding:4px 4px 4px 12px;font-weight:700;font-size:.88rem}
+.chip button{min-height:30px;width:30px;padding:0;justify-content:center;border:0;background:#fff}
+.novoItem{align-items:flex-end}
+.novoItem .campo{flex:1;min-width:180px}
+.vazio{margin-top:12px}
+@media (max-width:560px){
+ .linhaEd{grid-template-columns:1fr;padding-bottom:12px;border-bottom:1px solid var(--fio)}
+ .linhaEd button.ico{justify-self:end}
+ .fab{right:12px;bottom:12px}
+}
+@media print{.fab,#toast,#capa{display:none!important}}
