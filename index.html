@@ -56,8 +56,20 @@
 <div class="linha fim"><button type="button" data-alb="cancelar">Cancelar</button><button type="submit" class="pri" id="dialogoOk">Criar álbum</button></div>
 </form>
 </dialog>
+<dialog id="dialogoCompartilhar" class="dialogo" aria-labelledby="compTitulo">
+<form id="formCompartilhar" class="caixa" novalidate>
+<h2 id="compTitulo">Compartilhar álbum</h2>
+<p class="sub">Quem você adicionar entra com a conta Google desse e-mail e passa a ver o álbum e a enviar fotos. Só você renomeia, apaga e escolhe quem participa.</p>
+<label class="campo"><span>E-mail da pessoa (conta Google)</span><input id="emailMembro" type="email" inputmode="email" maxlength="120" placeholder="nome@gmail.com" autocomplete="off" autocapitalize="off"></label>
+<div class="linha"><button type="submit" class="pri">Adicionar pessoa</button><button type="button" data-alb="copiarLink">🔗 Copiar link do álbum</button></div>
+<p id="compErro" class="erro" role="alert"></p>
+<h3 class="subtitulo">Com acesso</h3>
+<ul id="listaMembros" class="membros"></ul>
+<div class="linha fim"><button type="button" data-alb="fecharCompartilhar">Fechar</button></div>
+</form>
+</dialog>
 <dialog id="visor" class="visor" aria-label="Foto do álbum">
-<div class="visorTopo"><span id="visorTxt"></span><div class="acoes"><a id="visorBaixar" class="btn" download>⬇️ Baixar</a><button type="button" class="perigo" data-alb="apagarFoto">🗑️ Apagar</button><button type="button" class="ico" data-alb="fecharVisor" aria-label="Fechar">✕</button></div></div>
+<div class="visorTopo"><span id="visorTxt"></span><div class="acoes"><a id="visorBaixar" class="btn" download>⬇️ Baixar</a><button type="button" class="perigo" id="visorApagar" data-alb="apagarFoto">🗑️ Apagar</button><button type="button" class="ico" data-alb="fecharVisor" aria-label="Fechar">✕</button></div></div>
 <div class="visorImg"><button type="button" class="seta" id="visorAnterior" data-alb="anterior" aria-label="Foto anterior">‹</button><img id="visorImg" alt=""><button type="button" class="seta" id="visorProxima" data-alb="proxima" aria-label="Próxima foto">›</button></div>
 </dialog>
 <script src="js/app.js"></script>

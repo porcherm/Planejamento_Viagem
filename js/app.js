@@ -879,6 +879,10 @@ async function sairDaConta() {
     await n.fa.signOut(n.auth);
 }
 // Identificador da conta que está usando o álbum: cada pessoa só enxerga o que criou.
+async function emailAtual() {
+    const n = await conectar();
+    return ((n.auth.currentUser && n.auth.currentUser.email) || "").toLowerCase();
+}
 async function contaAtual() {
     const n = await conectar();
     return (n.auth.currentUser && n.auth.currentUser.uid) || "";
@@ -886,15 +890,37 @@ async function contaAtual() {
 // ---------- álbuns ----------
 const IMAGEM_VALIDA = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 const imagemOk = (s) => typeof s === "string" && IMAGEM_VALIDA.test(s);
+// Junta os álbuns que criei com os que foram compartilhados comigo (duas consultas).
 async function observarAlbuns(aoMudar, aoFalhar) {
     const n = await conectar();
-    const q = n.fs.query(n.fs.collection(n.db, "albuns"), n.fs.where("criadoPor", "==", await contaAtual()));
-    return n.fs.onSnapshot(q, (snap) => {
+    const uid = await contaAtual();
+    const email = await emailAtual();
+    const colecao = n.fs.collection(n.db, "albuns");
+    const partes = [new Map(), new Map()];
+    const emitir = () => {
+        const todos = new Map([...partes[0], ...partes[1]]);
         // Mais novos primeiro; um álbum recém-criado ainda sem data do servidor vem no topo.
         const quando = (x) => (x.criadoEm && x.criadoEm.toMillis ? x.criadoEm.toMillis() : Infinity);
-        const itens = snap.docs.map((d) => ({ d, x: d.data() })).sort((a, b) => quando(b.x) - quando(a.x));
-        aoMudar(itens.map(({ d, x }) => ({ id: d.id, nome: comoTexto(x.nome) || "Sem nome", capa: imagemOk(x.capa) ? x.capa : "", total: Number(x.total) || 0 })));
+        const itens = [...todos].sort((a, b) => quando(b[1]) - quando(a[1]));
+        aoMudar(itens.map(([id, x]) => ({
+            id,
+            nome: comoTexto(x.nome) || "Sem nome",
+            capa: imagemOk(x.capa) ? x.capa : "",
+            total: Number(x.total) || 0,
+            dono: x.criadoPor === uid,
+            donoNome: comoTexto(x.donoNome),
+            membros: Array.isArray(x.membros) ? x.membros.filter((m) => typeof m === "string") : [],
+        })));
+    };
+    const ouvir = (q, i) => n.fs.onSnapshot(q, (snap) => {
+        partes[i] = new Map(snap.docs.map((d) => [d.id, d.data()]));
+        emitir();
     }, aoFalhar);
+    const parar = [
+        ouvir(n.fs.query(colecao, n.fs.where("criadoPor", "==", uid)), 0),
+        ouvir(n.fs.query(colecao, n.fs.where("membros", "array-contains", email)), 1),
+    ];
+    return () => parar.forEach((p) => p());
 }
 async function criarAlbum(nome) {
     const n = await conectar();
@@ -904,12 +930,19 @@ async function criarAlbum(nome) {
         total: 0,
         criadoEm: n.fs.serverTimestamp(),
         criadoPor: await contaAtual(),
+        donoNome: (n.auth.currentUser && (n.auth.currentUser.displayName || n.auth.currentUser.email)) || "",
+        membros: [],
     });
     return ref.id;
 }
 async function renomearAlbum(id, nome) {
     const n = await conectar();
     await n.fs.updateDoc(n.fs.doc(n.db, "albuns", id), { nome });
+}
+// Só o dono muda a lista de e-mails que enxergam o álbum.
+async function compartilharAlbum(id, membros) {
+    const n = await conectar();
+    await n.fs.updateDoc(n.fs.doc(n.db, "albuns", id), { membros });
 }
 // Apaga as fotos (miniaturas e originais) e depois o álbum.
 async function apagarAlbum(id) {
@@ -970,7 +1003,7 @@ function mensagemDeErro(e) {
     if (codigo === "auth/popup-closed-by-user" || codigo === "auth/cancelled-popup-request")
         return "";
     if (codigo === "permission-denied")
-        return "Sem permissão para isso. Entre com a conta que criou este álbum.";
+        return "Sem permissão para isso. Só quem criou o álbum pode fazer esta alteração.";
     if (codigo === "unavailable" || codigo === "auth/network-request-failed")
         return "Sem conexão com a internet. Tente de novo.";
     if (codigo === "auth/unauthorized-domain")
@@ -1458,13 +1491,18 @@ function cartaoConta() {
     const foto = /^https:\/\//.test(u.foto) ? `<img src="${esc(u.foto)}" alt="" referrerpolicy="no-referrer">` : "";
     return `<div class="quem">${foto}<span>${esc(u.nome || u.email)}</span><button type="button" data-alb="sair">Sair</button></div>`;
 }
+function etiquetaDoAlbum(a) {
+    if (!a.dono)
+        return `<span class="etiqueta">👥 de ${esc(a.donoNome || "outra pessoa")}</span>`;
+    return a.membros.length ? `<span class="etiqueta">👥 ${a.membros.length}</span>` : "";
+}
 function listaDeAlbuns() {
     const vazio = !alb.albuns.length;
     const novo = `<button type="button" class="quadroMais" data-alb="novo"><span class="mais" aria-hidden="true">+</span><span>Novo álbum</span></button>`;
     const capas = alb.albuns
         .map((a) => `<button type="button" class="capaAlbum" data-alb="abrir" data-id="${esc(a.id)}">
       ${a.capa ? `<img src="${a.capa}" alt="" loading="lazy">` : '<span class="semCapa" aria-hidden="true">📷</span>'}
-      <span class="nome">${esc(a.nome)}</span><span class="qtd">${plural(a.total, "foto", "fotos")}</span></button>`)
+      <span class="nome">${esc(a.nome)}</span><span class="qtd">${plural(a.total, "foto", "fotos")}${etiquetaDoAlbum(a)}</span></button>`)
         .join("");
     return `<div class="grade${vazio ? " vazia" : ""}">${novo}${capas}</div>
   ${vazio ? '<p class="sub centro">Toque no <b>+</b> para criar o primeiro álbum e escolher as fotos.</p>' : ""}`;
@@ -1477,8 +1515,10 @@ function albumAbertoHtml() {
         .map((f, i) => `<button type="button" class="miniatura" data-alb="ver" data-i="${i}" aria-label="Ver foto ${i + 1}"><img src="${f.mini}" alt="" loading="lazy"></button>`)
         .join("");
     return `<div class="topo"><button type="button" data-alb="voltar">← Álbuns</button>
-    <div class="acoes"><button type="button" data-alb="renomear">✏️ Renomear</button><button type="button" class="perigo" data-alb="apagarAlbum">🗑️ Apagar álbum</button></div></div>
-    <h2 class="nomeAlbum">${esc(a.nome)}</h2><p class="sub">${plural(a.total, "foto", "fotos")}</p>
+    ${a.dono
+        ? `<div class="acoes"><button type="button" data-alb="compartilhar">👥 Compartilhar</button><button type="button" data-alb="renomear">✏️ Renomear</button><button type="button" class="perigo" data-alb="apagarAlbum">🗑️ Apagar álbum</button></div>`
+        : ""}</div>
+    <h2 class="nomeAlbum">${esc(a.nome)}</h2><p class="sub">${plural(a.total, "foto", "fotos")}${a.dono ? (a.membros.length ? ` · compartilhado com ${plural(a.membros.length, "pessoa", "pessoas")}` : "") : ` · compartilhado por ${esc(a.donoNome || "outra pessoa")}`}</p>
     <div class="grade fotos"><button type="button" class="quadroMais" data-alb="adicionar"><span class="mais" aria-hidden="true">+</span><span>Adicionar fotos</span></button>${fotos}</div>`;
 }
 function conteudoAlbum() {
@@ -1489,7 +1529,7 @@ function conteudoAlbum() {
         case "erro":
             return `<p>${esc(alb.erro)}</p><div class="linha"><button type="button" class="pri" data-alb="tentar">Tentar de novo</button></div>`;
         case "entrar":
-            return `<p>As fotos ficam guardadas na internet, ligadas à sua conta Google, e só você as vê.</p>
+            return `<p>As fotos ficam guardadas na internet, ligadas à sua conta Google, e só você, e quem você escolher, as vê.</p>
         <p class="sub">Entre com a sua conta Google para ver e adicionar fotos de qualquer aparelho.</p>
         <div class="linha"><button type="button" class="pri" data-alb="entrar">Entrar com Google</button></div>`;
         case "pronto":
@@ -1611,6 +1651,68 @@ async function confirmarDialogo() {
         travarDialogo(false);
     }
 }
+// ---------- compartilhar ----------
+const EMAIL_VALIDO = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/;
+function renderMembros() {
+    const a = albumAberto();
+    const lista = a ? a.membros : [];
+    $("#listaMembros").innerHTML = lista.length
+        ? lista.map((m) => `<li><span>${esc(m)}</span><button type="button" class="perigo" data-alb="tirarMembro" data-email="${esc(m)}">Remover</button></li>`).join("")
+        : '<li class="vazio">Ainda não há ninguém. Só você vê este álbum.</li>';
+}
+function abrirCompartilhar() {
+    const a = albumAberto();
+    if (!a || !a.dono)
+        return;
+    $("#compTitulo").textContent = `Compartilhar “${a.nome}”`;
+    $("#emailMembro").value = "";
+    $("#compErro").textContent = "";
+    renderMembros();
+    $("#dialogoCompartilhar").showModal();
+    $("#emailMembro").focus();
+}
+async function mudarMembros(novos, aviso) {
+    const a = albumAberto();
+    if (!a)
+        return;
+    try {
+        await compartilharAlbum(a.id, novos);
+        a.membros = novos; // o banco avisa em seguida; isto só adianta a tela
+        renderMembros();
+        renderAlbum();
+        toast(aviso);
+    }
+    catch (e) {
+        $("#compErro").textContent = mensagemDeErro(e) || "Não foi possível salvar.";
+    }
+}
+async function adicionarMembro() {
+    const a = albumAberto();
+    const campo = $("#emailMembro");
+    const erro = $("#compErro");
+    const email = campo.value.trim().toLowerCase();
+    erro.textContent = "";
+    if (!a)
+        return;
+    if (!EMAIL_VALIDO.test(email)) {
+        erro.textContent = "Digite um e-mail válido, como nome@gmail.com.";
+        return campo.focus();
+    }
+    if (alb.usuario && email === alb.usuario.email.toLowerCase()) {
+        erro.textContent = "Este é o seu próprio e-mail: você já tem acesso.";
+        return;
+    }
+    if (a.membros.includes(email)) {
+        erro.textContent = "Essa pessoa já tem acesso.";
+        return;
+    }
+    if (a.membros.length >= 20) {
+        erro.textContent = "O limite é de 20 pessoas por álbum.";
+        return;
+    }
+    campo.value = "";
+    await mudarMembros([...a.membros, email], `${email} agora vê o álbum.`);
+}
 // ---------- visualizador de fotos ----------
 let visorId = null;
 const indiceNoVisor = () => alb.fotos.findIndex((f) => f.id === visorId);
@@ -1639,6 +1741,7 @@ function atualizarVisor() {
     $("#visorTxt").textContent = `${i + 1} de ${alb.fotos.length}`;
     $("#visorAnterior").disabled = i === 0;
     $("#visorProxima").disabled = i === alb.fotos.length - 1;
+    $("#visorApagar").hidden = !(albumAberto() && albumAberto().dono);
     const mostrar = (dados) => {
         img.src = dados;
         baixar.href = dados;
@@ -1706,6 +1809,26 @@ document.addEventListener("click", async (e) => {
             abrirDialogo("novo");
         else if (a === "adicionar")
             abrirDialogo("adicionar");
+        else if (a === "compartilhar")
+            abrirCompartilhar();
+        else if (a === "fecharCompartilhar")
+            $("#dialogoCompartilhar").close();
+        else if (a === "tirarMembro") {
+            const atual = albumAberto();
+            const quem = b.dataset.email || "";
+            if (atual && confirmar(b, "Tocar de novo para remover"))
+                await mudarMembros(atual.membros.filter((m) => m !== quem), `${quem} não vê mais o álbum.`);
+        }
+        else if (a === "copiarLink") {
+            const url = location.href.split("#")[0] + "#album";
+            try {
+                await navigator.clipboard.writeText(url);
+                toast("Link copiado. A pessoa entra com a conta Google do e-mail adicionado.");
+            }
+            catch (e2) {
+                window.prompt("Copie o link do álbum:", url);
+            }
+        }
         else if (a === "renomear")
             abrirDialogo("renomear");
         else if (a === "abrir")
@@ -1750,6 +1873,10 @@ document.addEventListener("click", async (e) => {
             toast(msg);
         renderAlbum();
     }
+});
+$("#formCompartilhar").addEventListener("submit", (e) => {
+    e.preventDefault();
+    adicionarMembro();
 });
 $("#formAlbum").addEventListener("submit", (e) => {
     e.preventDefault();
