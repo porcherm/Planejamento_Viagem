@@ -102,7 +102,7 @@ Cada campo do modo edição tem um `data-e` com o caminho do dado, por exemplo `
 - `shared/imagem.ts`: reduz cada foto para JPEG (até 1600 px e menos de 950 KB) e gera a miniatura (480 px).
 - `ui/album.ts`: a página Álbum, a janela de novo álbum e o visualizador.
 
-No Firestore, cada álbum é um documento em `albuns`. As miniaturas ficam em `albuns/{id}/fotos` e as fotos grandes em `albuns/{id}/originais`, para a grade baixar só as miniaturas.
+No Firestore, cada álbum é um documento em `albuns`, com o nome, a capa, o total de fotos, quem criou (`criadoPor`) e os e-mails com quem foi compartilhado (`membros`). As miniaturas ficam em `albuns/{id}/fotos` e as fotos grandes em `albuns/{id}/originais`, para a grade baixar só as miniaturas.
 
 Todo texto digitado passa por `esc()` antes de entrar no HTML. Viagens vindas de arquivo ou de link passam por `normalizar()`, que corrige ou descarta dados inválidos.
 
