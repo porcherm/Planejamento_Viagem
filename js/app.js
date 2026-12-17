@@ -878,32 +878,23 @@ async function sairDaConta() {
     const n = await conectar();
     await n.fa.signOut(n.auth);
 }
-// O acesso é liberado no console da Firebase: coleção "liberados", um documento por e-mail.
-async function estaLiberado(email) {
+// Identificador da conta que está usando o álbum: cada pessoa só enxerga o que criou.
+async function contaAtual() {
     const n = await conectar();
-    try {
-        return (await n.fs.getDoc(n.fs.doc(n.db, "liberados", email))).exists();
-    }
-    catch (e) {
-        if (e && e.code === "permission-denied")
-            return false;
-        throw e;
-    }
-}
-async function emailAtual() {
-    const n = await conectar();
-    return (n.auth.currentUser && n.auth.currentUser.email) || "";
+    return (n.auth.currentUser && n.auth.currentUser.uid) || "";
 }
 // ---------- álbuns ----------
 const IMAGEM_VALIDA = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 const imagemOk = (s) => typeof s === "string" && IMAGEM_VALIDA.test(s);
 async function observarAlbuns(aoMudar, aoFalhar) {
     const n = await conectar();
-    const q = n.fs.query(n.fs.collection(n.db, "albuns"), n.fs.orderBy("criadoEm", "desc"));
-    return n.fs.onSnapshot(q, (snap) => aoMudar(snap.docs.map((d) => {
-        const x = d.data();
-        return { id: d.id, nome: comoTexto(x.nome) || "Sem nome", capa: imagemOk(x.capa) ? x.capa : "", total: Number(x.total) || 0 };
-    })), aoFalhar);
+    const q = n.fs.query(n.fs.collection(n.db, "albuns"), n.fs.where("criadoPor", "==", await contaAtual()));
+    return n.fs.onSnapshot(q, (snap) => {
+        // Mais novos primeiro; um álbum recém-criado ainda sem data do servidor vem no topo.
+        const quando = (x) => (x.criadoEm && x.criadoEm.toMillis ? x.criadoEm.toMillis() : Infinity);
+        const itens = snap.docs.map((d) => ({ d, x: d.data() })).sort((a, b) => quando(b.x) - quando(a.x));
+        aoMudar(itens.map(({ d, x }) => ({ id: d.id, nome: comoTexto(x.nome) || "Sem nome", capa: imagemOk(x.capa) ? x.capa : "", total: Number(x.total) || 0 })));
+    }, aoFalhar);
 }
 async function criarAlbum(nome) {
     const n = await conectar();
@@ -912,7 +903,7 @@ async function criarAlbum(nome) {
         capa: "",
         total: 0,
         criadoEm: n.fs.serverTimestamp(),
-        criadoPor: await emailAtual(),
+        criadoPor: await contaAtual(),
     });
     return ref.id;
 }
@@ -953,7 +944,7 @@ async function adicionarFoto(album, foto, virarCapa) {
         largura: foto.largura,
         altura: foto.altura,
         criadoEm: n.fs.serverTimestamp(),
-        autor: await emailAtual(),
+        autor: await contaAtual(),
     });
     lote.set(n.fs.doc(n.db, "albuns", album, "originais", ref.id), { dados: foto.dados });
     lote.update(n.fs.doc(n.db, "albuns", album), { total: n.fs.increment(1), ...(virarCapa ? { capa: foto.mini } : {}) });
@@ -979,7 +970,7 @@ function mensagemDeErro(e) {
     if (codigo === "auth/popup-closed-by-user" || codigo === "auth/cancelled-popup-request")
         return "";
     if (codigo === "permission-denied")
-        return "Sem permissão. Confira se a sua conta foi liberada para o álbum.";
+        return "Sem permissão para isso. Entre com a conta que criou este álbum.";
     if (codigo === "unavailable" || codigo === "auth/network-request-failed")
         return "Sem conexão com a internet. Tente de novo.";
     if (codigo === "auth/unauthorized-domain")
@@ -1419,10 +1410,6 @@ function iniciarAlbum() {
         alb.estado = "carregando";
         renderAlbum();
         try {
-            if (!(await estaLiberado(u.email))) {
-                alb.estado = "bloqueado";
-                return renderAlbum();
-            }
             alb.estado = "pronto";
             alb.pararAlbuns = await observarAlbuns((lista) => {
                 alb.albuns = lista;
@@ -1497,17 +1484,14 @@ function albumAbertoHtml() {
 function conteudoAlbum() {
     switch (alb.estado) {
         case "sem-site":
-            return `<p>O álbum guarda as fotos na internet para a família ver de qualquer aparelho. Ele funciona no site publicado:</p>
+            return `<p>O álbum guarda as fotos na internet para você ver de qualquer aparelho. Ele funciona no site publicado:</p>
         <div class="linha"><a class="btn pri" href="https://planejamento-viagem-app.web.app/#album">Abrir o álbum no site</a></div>`;
         case "erro":
             return `<p>${esc(alb.erro)}</p><div class="linha"><button type="button" class="pri" data-alb="tentar">Tentar de novo</button></div>`;
         case "entrar":
-            return `<p>As fotos ficam guardadas na internet e só as contas liberadas da família conseguem ver.</p>
-        <p class="sub">Entre com a sua conta Google para ver e adicionar fotos.</p>
+            return `<p>As fotos ficam guardadas na internet, ligadas à sua conta Google, e só você as vê.</p>
+        <p class="sub">Entre com a sua conta Google para ver e adicionar fotos de qualquer aparelho.</p>
         <div class="linha"><button type="button" class="pri" data-alb="entrar">Entrar com Google</button></div>`;
-        case "bloqueado":
-            return `<p>A conta <b>${esc(alb.usuario ? alb.usuario.email : "")}</b> ainda não tem acesso ao álbum.</p>
-        <p class="sub">Peça para quem organiza a viagem liberar este e-mail e depois recarregue a página.</p>`;
         case "pronto":
             return alb.aberto ? albumAbertoHtml() : listaDeAlbuns();
         default:
@@ -1518,7 +1502,7 @@ function renderAlbum() {
     if (!naPaginaAlbum())
         return;
     $("#paginaAlbum").innerHTML = `<section class="card"><div class="topo"><h2>📷 Álbum</h2>${cartaoConta()}</div>
-    ${alb.estado === "pronto" && !alb.aberto ? '<p class="sub">Fotos da viagem para a família toda ver.</p>' : ""}
+    ${alb.estado === "pronto" && !alb.aberto ? '<p class="sub">Suas fotos da viagem, guardadas na sua conta Google.</p>' : ""}
     <div class="albumCorpo">${conteudoAlbum()}</div></section>`;
 }
 // ---------- janela de novo álbum / adicionar fotos / renomear ----------

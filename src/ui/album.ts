@@ -1,5 +1,5 @@
 // ---------- página Álbum ----------
-type EstadoAlbum = "parado" | "sem-site" | "carregando" | "erro" | "entrar" | "bloqueado" | "pronto";
+type EstadoAlbum = "parado" | "sem-site" | "carregando" | "erro" | "entrar" | "pronto";
 type ModoDialogo = "novo" | "adicionar" | "renomear";
 
 const alb = {
@@ -77,10 +77,6 @@ function iniciarAlbum(): void {
     alb.estado = "carregando";
     renderAlbum();
     try {
-      if (!(await estaLiberado(u.email))) {
-        alb.estado = "bloqueado";
-        return renderAlbum();
-      }
       alb.estado = "pronto";
       alb.pararAlbuns = await observarAlbuns((lista) => {
         alb.albuns = lista;
@@ -158,17 +154,14 @@ function albumAbertoHtml(): string {
 function conteudoAlbum(): string {
   switch (alb.estado) {
     case "sem-site":
-      return `<p>O álbum guarda as fotos na internet para a família ver de qualquer aparelho. Ele funciona no site publicado:</p>
+      return `<p>O álbum guarda as fotos na internet para você ver de qualquer aparelho. Ele funciona no site publicado:</p>
         <div class="linha"><a class="btn pri" href="https://planejamento-viagem-app.web.app/#album">Abrir o álbum no site</a></div>`;
     case "erro":
       return `<p>${esc(alb.erro)}</p><div class="linha"><button type="button" class="pri" data-alb="tentar">Tentar de novo</button></div>`;
     case "entrar":
-      return `<p>As fotos ficam guardadas na internet e só as contas liberadas da família conseguem ver.</p>
-        <p class="sub">Entre com a sua conta Google para ver e adicionar fotos.</p>
+      return `<p>As fotos ficam guardadas na internet, ligadas à sua conta Google, e só você as vê.</p>
+        <p class="sub">Entre com a sua conta Google para ver e adicionar fotos de qualquer aparelho.</p>
         <div class="linha"><button type="button" class="pri" data-alb="entrar">Entrar com Google</button></div>`;
-    case "bloqueado":
-      return `<p>A conta <b>${esc(alb.usuario ? alb.usuario.email : "")}</b> ainda não tem acesso ao álbum.</p>
-        <p class="sub">Peça para quem organiza a viagem liberar este e-mail e depois recarregue a página.</p>`;
     case "pronto":
       return alb.aberto ? albumAbertoHtml() : listaDeAlbuns();
     default:
@@ -179,7 +172,7 @@ function conteudoAlbum(): string {
 function renderAlbum(): void {
   if (!naPaginaAlbum()) return;
   $("#paginaAlbum").innerHTML = `<section class="card"><div class="topo"><h2>📷 Álbum</h2>${cartaoConta()}</div>
-    ${alb.estado === "pronto" && !alb.aberto ? '<p class="sub">Fotos da viagem para a família toda ver.</p>' : ""}
+    ${alb.estado === "pronto" && !alb.aberto ? '<p class="sub">Suas fotos da viagem, guardadas na sua conta Google.</p>' : ""}
     <div class="albumCorpo">${conteudoAlbum()}</div></section>`;
 }
 
