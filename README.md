@@ -98,16 +98,29 @@ npm run build
 
 Para recompilar automaticamente a cada alteração, use `npm run watch`.
 
-## Publicar no GitHub Pages
+## Publicar
 
-O site é a pasta `frontend`, publicada pelo branch `gh-pages`. Depois de fazer commit das alterações:
+O site fica em dois endereços, e os dois são atualizados à mão (não há publicação automática):
+
+- **Firebase Hosting:** https://planejamento-viagem-app.web.app
+- **GitHub Pages:** https://porcherm.github.io/Planejamento_Viagem/
+
+### Atualizar os dois sites
+
+Depois de mudar o código:
 
 ```bash
-git push origin main
-git subtree push --prefix frontend origin gh-pages
+npm run build                                       # compila o TypeScript
+git add -A
+git commit -m "Descreva a mudança"
+git push origin main                                # código no GitHub
+git subtree push --prefix frontend origin gh-pages  # GitHub Pages
+npm run deploy                                      # Firebase
 ```
 
-## Publicar na Firebase Hosting
+O GitHub Pages leva alguns minutos para mostrar a versão nova. A Firebase atualiza na hora. Se o navegador mostrar a versão antiga, recarregue com Ctrl+F5.
+
+### Como a Firebase está configurada
 
 Mesma configuração do projeto de orçamento de jardinagem: a Firebase publica a pasta `_site/`, gerada antes de cada envio. Ela leva só `index.html`, `css/` e `js/`, sem o código-fonte em TypeScript.
 
@@ -115,21 +128,10 @@ Mesma configuração do projeto de orçamento de jardinagem: a Firebase publica 
 - `.firebaserc`: o projeto da Firebase, `planejamento-viagem-app`.
 - `scripts/gerar-site.js`: copia os arquivos do site para `_site/`.
 
-### Primeira vez
-
-1. Instale a CLI e entre na conta: `npm install -g firebase-tools` e `firebase login`.
-2. O projeto `planejamento-viagem-app` já existe. Para usar outro, crie com `firebase projects:create <id>` e troque o ID em `.firebaserc`.
-
-### Publicar
-
-```bash
-npm run deploy
-```
-
-O site fica em https://planejamento-viagem-app.web.app
-
 O `npm run deploy` usa `--project default`, ou seja, sempre o projeto do `.firebaserc`. Sem isso, a CLI pode publicar no projeto marcado com `firebase use` numa pasta acima desta.
 
 Para ver a pasta que vai ser publicada sem enviar nada: `npm run site`.
+
+Em outro computador, instale a CLI e entre na conta antes do primeiro envio: `npm install -g firebase-tools` e `firebase login`.
 
 A viagem de cada pessoa fica no navegador dela: a Firebase só hospeda as páginas, sem banco de dados nem login.
