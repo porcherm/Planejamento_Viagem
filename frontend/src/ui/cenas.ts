@@ -1,0 +1,12 @@
+// ---------- cenas de cada dia ----------
+const coqueiro=(x: number,e=1): string=>`<g transform="translate(${x} 108) scale(${e})"><path d="M0 0q-6-28 6-48" stroke="#6d5233" stroke-width="5" fill="none"/><g fill="#2f7a4e"><path d="M6-48q-20-14-32 2q16-8 32-2"/><path d="M6-48q-6-22-28-18q18 4 28 18"/><path d="M6-48q4-24 26-20q-16 4-26 20"/><path d="M6-48q20-14 32 4q-16-10-32-4"/></g></g>`;
+const barco=(x: number,y: number,vela: boolean): string=>`<g transform="translate(${x} ${y})"><g class="balanca">${vela?'<path d="M22 0v-34q18 14 14 32Z" fill="#fff"/><path d="M19 0v-28q-12 12-12 28Z" fill="#fde7b5"/>':'<path d="M12 0l8-12h16l6 12Z" fill="#fff"/>'}<path d="M0 0h50l-9 11H9Z" fill="#c2553a"/></g></g>`;
+const peixe=(x: number,y: number): string=>`<g transform="translate(${x} ${y})"><g class="nada"><ellipse rx="8" ry="4.5" fill="#ffc94d"/><path d="M7 0l8-5v10Z" fill="#ffc94d"/><circle cx="-3" cy="-1" r="1" fill="#123"/></g></g>`;
+const CENAS: string[]=[
+ '<g class="voa"><path d="M60 34h46l14-14h8l-7 14h22l8-9h6l-4 11l4 8h-6l-8-7h-22l7 13h-8l-14-13H60q-9-3 0-9Z" fill="#fff"/></g>'+coqueiro(330)+coqueiro(362,.7),
+ barco(150,80,true)+peixe(60,100)+peixe(270,106)+peixe(300,96),
+ '<ellipse cx="120" cy="100" rx="52" ry="11" fill="#9fe3d4"/><ellipse cx="262" cy="106" rx="40" ry="8" fill="#9fe3d4"/>'+peixe(118,100)+peixe(262,106)+coqueiro(30)+coqueiro(368,.8),
+ '<path d="M210 84q50-52 90-30t58 30Z" fill="#2f6b47"/>'+coqueiro(282,.6)+barco(80,86,false),
+ '<g transform="translate(170 40)"><path d="M0 52V24q14-4 26-22q12 18 26 22v28Z" fill="#fffdf6"/><path d="M26 2v-12M21-6h10" stroke="#5c3a20" stroke-width="2"/><path d="M19 52V38a7 7 0 0 1 14 0v14Z" fill="#6b4526"/></g>'+coqueiro(70)+coqueiro(330,.8)
+];
+const cena=(i: number): string=>`<svg class="cena" viewBox="0 0 400 120" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Toque para ver o sol se mexer"><rect width="400" height="120" fill="#bfe3ea"/><circle class="sol" cx="${40+i*80}" cy="30" r="17" fill="#ffd66b"/><rect y="76" width="400" height="44" fill="#1f8a94"/><path class="onda" d="M-40 80q20-8 40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0v8H-40Z" fill="#2a9ca0"/><path d="M0 108q100-12 200 0t200-4v16H0Z" fill="#efd9a8"/>${CENAS[i]}</svg>`;
