@@ -1,0 +1,49 @@
+rules_version = '2';
+
+// Regras do banco do Álbum (Cloud Firestore).
+// Só contas Google liberadas veem, criam ou apagam álbuns e fotos.
+// Para liberar alguém: console da Firebase → Firestore → coleção "liberados"
+// → novo documento com o ID igual ao e-mail da pessoa, em letras minúsculas.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function liberado() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/liberados/$(request.auth.token.email));
+    }
+
+    // Imagem JPEG em base64, abaixo do limite de tamanho.
+    function imagem(valor, limite) {
+      return valor is string
+        && valor.size() < limite
+        && valor.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
+    }
+
+    // Cada pessoa só consegue conferir o próprio e-mail; a lista é editada só no console.
+    match /liberados/{email} {
+      allow get: if request.auth != null && request.auth.token.email == email;
+    }
+
+    match /albuns/{album} {
+      allow read, delete: if liberado();
+      allow create, update: if liberado()
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() > 0
+        && request.resource.data.nome.size() <= 80
+        && request.resource.data.total is int
+        && request.resource.data.total >= 0
+        && (request.resource.data.capa == '' || imagem(request.resource.data.capa, 200000));
+
+      // Miniaturas (grade) e fotos grandes ficam separadas.
+      match /fotos/{foto} {
+        allow read, delete: if liberado();
+        allow create: if liberado() && imagem(request.resource.data.mini, 200000);
+      }
+      match /originais/{foto} {
+        allow read, delete: if liberado();
+        allow create: if liberado() && imagem(request.resource.data.dados, 1000000);
+      }
+    }
+  }
+}

@@ -13,8 +13,10 @@
     "frontend/src/domain/viagem.ts",
     "frontend/src/domain/exemplo.ts",
     "frontend/src/shared/dom.ts",
+    "frontend/src/shared/imagem.ts",
     "frontend/src/infra/armazenamento.ts",
     "frontend/src/infra/compartilhar.ts",
+    "frontend/src/infra/nuvem.ts",
     "frontend/src/ui/icones.ts",
     "frontend/src/ui/cenas.ts",
     "frontend/src/ui/mare.ts",
@@ -23,6 +25,7 @@
     "frontend/src/ui/tabelas.ts",
     "frontend/src/ui/tela.ts",
     "frontend/src/ui/editor.ts",
+    "frontend/src/ui/album.ts",
     "frontend/src/app/contagem.ts",
     "frontend/src/app/eventos.ts",
     "frontend/src/main.ts"

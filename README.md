@@ -60,6 +60,17 @@ Os links só funcionam com a página aberta pelo site. Com o arquivo aberto dire
 
 Antes de viajar, confirme as marés na tábua oficial da Marinha.
 
+### Álbum de fotos
+
+No topo da página, **📷 Álbum** abre os álbuns da família. As fotos ficam guardadas na Firebase, então todo mundo vê as mesmas, de qualquer aparelho.
+
+1. Toque em **Entrar com Google**. Só contas liberadas conseguem ver o álbum (veja [Liberar quem pode usar o álbum](#liberar-quem-pode-usar-o-álbum)).
+2. Toque no quadrado com **+** para criar um álbum: dê um nome e escolha as fotos (ou arraste para a janela, no computador).
+3. Toque num álbum para ver as fotos. Dentro dele, **+ Adicionar fotos** envia mais, e tocar numa foto abre em tela cheia, com **⬇️ Baixar** e **🗑️ Apagar**.
+4. **✏️ Renomear** e **🗑️ Apagar álbum** ficam no topo do álbum. Apagar pede um segundo toque.
+
+As fotos são reduzidas antes de enviar (até 1600 px no lado maior), para caber no plano gratuito da Firebase. O álbum só funciona no site publicado: https://planejamento-viagem-app.web.app/#album
+
 ## Como abrir
 
 Abra o site, ou clique duas vezes em `frontend/index.html`.
@@ -78,10 +89,19 @@ HTML, CSS e TypeScript, sem servidor nem banco de dados. A viagem inteira é um 
 - `frontend/src/shared`: funções de apoio
 - `frontend/js`: JavaScript gerado (não editar)
 - `scripts`: monta a pasta `_site/` publicada na Firebase
+- `backend`: regras de segurança do banco do Álbum (`firestore.rules`)
 
 ### Como a edição funciona
 
 Cada campo do modo edição tem um `data-e` com o caminho do dado, por exemplo `dias.0.paradas.2.titulo`. Ao digitar, `app/eventos.ts` grava o valor nesse caminho e salva. Os botões usam `data-a` (`add`, `del`, `up`, `down`) sobre o mesmo tipo de caminho.
+
+### Álbum
+
+- `infra/nuvem.ts`: login com Google e leitura e gravação no Cloud Firestore. O SDK da Firebase é baixado do `gstatic.com` só quando a página Álbum é aberta.
+- `shared/imagem.ts`: reduz cada foto para JPEG (até 1600 px e menos de 950 KB) e gera a miniatura (480 px).
+- `ui/album.ts`: a página Álbum, a janela de novo álbum e o visualizador.
+
+No Firestore, cada álbum é um documento em `albuns`. As miniaturas ficam em `albuns/{id}/fotos` e as fotos grandes em `albuns/{id}/originais`, para a grade baixar só as miniaturas.
 
 Todo texto digitado passa por `esc()` antes de entrar no HTML. Viagens vindas de arquivo ou de link passam por `normalizar()`, que corrige ou descarta dados inválidos.
 
@@ -124,7 +144,7 @@ O GitHub Pages leva alguns minutos para mostrar a versão nova. A Firebase atual
 
 Mesma configuração do projeto de orçamento de jardinagem: a Firebase publica a pasta `_site/`, gerada antes de cada envio. Ela leva só `index.html`, `css/` e `js/`, sem o código-fonte em TypeScript.
 
-- `firebase.json`: publica `_site/`, roda `npm run site` antes (compila e gera a pasta) e manda os navegadores conferirem se há versão nova (`no-cache`).
+- `firebase.json`: publica as regras do banco (`backend/firestore.rules`) e a pasta `_site/`; roda `npm run site` antes (compila e gera a pasta) e manda os navegadores conferirem se há versão nova (`no-cache`).
 - `.firebaserc`: o projeto da Firebase, `planejamento-viagem-app`.
 - `scripts/gerar-site.js`: copia os arquivos do site para `_site/`.
 
@@ -134,4 +154,24 @@ Para ver a pasta que vai ser publicada sem enviar nada: `npm run site`.
 
 Em outro computador, instale a CLI e entre na conta antes do primeiro envio: `npm install -g firebase-tools` e `firebase login`.
 
-A viagem de cada pessoa fica no navegador dela: a Firebase só hospeda as páginas, sem banco de dados nem login.
+A viagem de cada pessoa fica no navegador dela. Só o Álbum usa o banco (Cloud Firestore, em São Paulo) e o login com Google.
+
+### Liberar quem pode usar o álbum
+
+No [console da Firebase](https://console.firebase.google.com/project/planejamento-viagem-app/firestore/databases/-default-/data):
+
+1. Firestore Database → **Iniciar coleção** (ou abra a coleção `liberados`, se já existir).
+2. ID da coleção: `liberados`. ID do documento: o e-mail da conta Google da pessoa, **em letras minúsculas**. Não precisa de campos.
+3. Para tirar o acesso, apague o documento.
+
+As regras (`backend/firestore.rules`) só deixam contas liberadas verem, criarem ou apagarem álbuns e fotos, e só aceitam imagens JPEG dentro do limite de tamanho. Ninguém consegue se liberar pelo site.
+
+### Login com Google (configuração única)
+
+Em [Authentication](https://console.firebase.google.com/project/planejamento-viagem-app/authentication) → **Vamos começar** → **Sign-in method** → **Google** → **Ativar** → escolha o e-mail de suporte → **Salvar**.
+
+O login funciona em `planejamento-viagem-app.web.app`. Para usar o álbum também no GitHub Pages, adicione `porcherm.github.io` em Authentication → Configurações → **Domínios autorizados**.
+
+### Limites do plano gratuito
+
+O plano gratuito (Spark) do Firestore guarda 1 GiB, o bastante para cerca de 1.500 fotos, com 50 mil leituras e 20 mil gravações por dia.

@@ -7,7 +7,7 @@
     "build": "tsc -p .",
     "watch": "tsc -p . --watch",
     "site": "npm run build && node scripts/gerar-site.js",
-    "deploy": "firebase deploy --only hosting --project default"
+    "deploy": "firebase deploy --only hosting,firestore:rules --project default"
   },
   "devDependencies": {
     "typescript": "^5"

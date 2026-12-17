@@ -667,6 +667,71 @@ const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ESCAPES[c]);
 // Texto com várias linhas: escapa e troca as quebras por <br>.
 const quebra = (s) => esc(s).replace(/\n/g, "<br>");
+// ---------- reduz a foto antes de enviar ----------
+// Cada documento do Firestore aceita até 1 MiB: a foto grande fica abaixo disso.
+const LIMITE_FOTO = 950000; // caracteres do texto base64
+const TENTATIVAS = [[1600, 0.82], [1600, 0.7], [1280, 0.7], [1024, 0.65], [800, 0.6]];
+class FotoInvalida extends Error {
+}
+async function abrirImagem(arquivo) {
+    try {
+        const bmp = await createImageBitmap(arquivo, { imageOrientation: "from-image" });
+        return { fonte: bmp, largura: bmp.width, altura: bmp.height, liberar: () => bmp.close() };
+    }
+    catch (e) {
+        const url = URL.createObjectURL(arquivo);
+        const img = new Image();
+        img.src = url;
+        try {
+            await img.decode();
+        }
+        catch (_) {
+            URL.revokeObjectURL(url);
+            throw new FotoInvalida(arquivo.name);
+        }
+        return { fonte: img, largura: img.naturalWidth, altura: img.naturalHeight, liberar: () => URL.revokeObjectURL(url) };
+    }
+}
+function desenhar(fonte, largura, altura, lado, qualidade) {
+    const k = Math.min(1, lado / Math.max(largura, altura));
+    const w = Math.max(1, Math.round(largura * k));
+    const h = Math.max(1, Math.round(altura * k));
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#fff"; // fundo branco para PNG transparente
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(fonte, 0, 0, w, h);
+    return c.toDataURL("image/jpeg", qualidade);
+}
+async function prepararFoto(arquivo) {
+    if (!arquivo.type.startsWith("image/"))
+        throw new FotoInvalida(arquivo.name);
+    const img = await abrirImagem(arquivo);
+    try {
+        if (!img.largura || !img.altura)
+            throw new FotoInvalida(arquivo.name);
+        let dados = "";
+        for (const [lado, q] of TENTATIVAS) {
+            dados = desenhar(img.fonte, img.largura, img.altura, lado, q);
+            if (dados.length <= LIMITE_FOTO)
+                break;
+        }
+        if (dados.length > LIMITE_FOTO)
+            throw new FotoInvalida(arquivo.name);
+        const k = Math.min(1, 1600 / Math.max(img.largura, img.altura));
+        return {
+            dados,
+            mini: desenhar(img.fonte, img.largura, img.altura, 480, 0.72),
+            largura: Math.round(img.largura * k),
+            altura: Math.round(img.altura * k),
+        };
+    }
+    finally {
+        img.liberar();
+    }
+}
 // ---------- o que fica salvo no navegador ----------
 const CHAVE_VIAGEM = "planner-viagem-v1";
 const CHAVE_FEITOS = "roteiro-carneiros-v1"; // nome antigo mantido para não perder as marcações
@@ -761,6 +826,172 @@ async function lerArquivo(arquivo) {
 }
 // O link só funciona com a página aberta por um endereço da internet.
 const podeUsarLink = () => window.top === window.self && location.protocol.startsWith("http");
+// ---------- Álbum na Firebase: login com Google e fotos no Firestore ----------
+// Estas chaves são públicas por natureza (vão para o navegador de quem abre o site).
+// Quem protege os dados são as regras em backend/firestore.rules.
+const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyBq22QVhy_VTZ75BIYvFs3KTZTGhfceS_E",
+    authDomain: "planejamento-viagem-app.firebaseapp.com",
+    projectId: "planejamento-viagem-app",
+    storageBucket: "planejamento-viagem-app.firebasestorage.app",
+    messagingSenderId: "1042727168247",
+    appId: "1:1042727168247:web:5b4691ab09f6cecbb40bf2",
+};
+const SDK_FIREBASE = "https://www.gstatic.com/firebasejs/13.5.1/";
+// O SDK só é baixado quando a página Álbum é aberta.
+const importarModulo = new Function("u", "return import(u)");
+let conexao = null;
+function conectar() {
+    if (conexao)
+        return conexao;
+    const p = (async () => {
+        const [fapp, fa, fs] = await Promise.all(["firebase-app", "firebase-auth", "firebase-firestore"].map((m) => importarModulo(SDK_FIREBASE + m + ".js")));
+        const app = fapp.initializeApp(FIREBASE_CONFIG);
+        return { auth: fa.getAuth(app), db: fs.getFirestore(app), fa, fs };
+    })();
+    conexao = p;
+    p.catch(() => (conexao = null));
+    return p;
+}
+// ---------- conta ----------
+async function observarUsuario(aoMudar) {
+    const n = await conectar();
+    n.fa.onAuthStateChanged(n.auth, (u) => aoMudar(u ? { nome: u.displayName || "", email: (u.email || "").toLowerCase(), foto: u.photoURL || "" } : null));
+}
+async function entrarComGoogle() {
+    const n = await conectar();
+    const provedor = new n.fa.GoogleAuthProvider();
+    provedor.setCustomParameters({ prompt: "select_account" });
+    try {
+        await n.fa.signInWithPopup(n.auth, provedor);
+    }
+    catch (e) {
+        // Sem janela (bloqueador de pop-up, alguns celulares): vai pela página inteira.
+        if (e && (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment")) {
+            await n.fa.signInWithRedirect(n.auth, provedor);
+        }
+        else
+            throw e;
+    }
+}
+async function sairDaConta() {
+    const n = await conectar();
+    await n.fa.signOut(n.auth);
+}
+// O acesso é liberado no console da Firebase: coleção "liberados", um documento por e-mail.
+async function estaLiberado(email) {
+    const n = await conectar();
+    try {
+        return (await n.fs.getDoc(n.fs.doc(n.db, "liberados", email))).exists();
+    }
+    catch (e) {
+        if (e && e.code === "permission-denied")
+            return false;
+        throw e;
+    }
+}
+async function emailAtual() {
+    const n = await conectar();
+    return (n.auth.currentUser && n.auth.currentUser.email) || "";
+}
+// ---------- álbuns ----------
+const IMAGEM_VALIDA = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
+const imagemOk = (s) => typeof s === "string" && IMAGEM_VALIDA.test(s);
+async function observarAlbuns(aoMudar, aoFalhar) {
+    const n = await conectar();
+    const q = n.fs.query(n.fs.collection(n.db, "albuns"), n.fs.orderBy("criadoEm", "desc"));
+    return n.fs.onSnapshot(q, (snap) => aoMudar(snap.docs.map((d) => {
+        const x = d.data();
+        return { id: d.id, nome: comoTexto(x.nome) || "Sem nome", capa: imagemOk(x.capa) ? x.capa : "", total: Number(x.total) || 0 };
+    })), aoFalhar);
+}
+async function criarAlbum(nome) {
+    const n = await conectar();
+    const ref = await n.fs.addDoc(n.fs.collection(n.db, "albuns"), {
+        nome,
+        capa: "",
+        total: 0,
+        criadoEm: n.fs.serverTimestamp(),
+        criadoPor: await emailAtual(),
+    });
+    return ref.id;
+}
+async function renomearAlbum(id, nome) {
+    const n = await conectar();
+    await n.fs.updateDoc(n.fs.doc(n.db, "albuns", id), { nome });
+}
+// Apaga as fotos (miniaturas e originais) e depois o álbum.
+async function apagarAlbum(id) {
+    const n = await conectar();
+    const refs = [];
+    for (const sub of ["fotos", "originais"]) {
+        const snap = await n.fs.getDocs(n.fs.collection(n.db, "albuns", id, sub));
+        snap.docs.forEach((d) => refs.push(d.ref));
+    }
+    for (let i = 0; i < refs.length; i += 400) {
+        const lote = n.fs.writeBatch(n.db);
+        refs.slice(i, i + 400).forEach((r) => lote.delete(r));
+        await lote.commit();
+    }
+    await n.fs.deleteDoc(n.fs.doc(n.db, "albuns", id));
+}
+// ---------- fotos ----------
+async function observarFotos(album, aoMudar, aoFalhar) {
+    const n = await conectar();
+    const q = n.fs.query(n.fs.collection(n.db, "albuns", album, "fotos"), n.fs.orderBy("criadoEm", "asc"));
+    return n.fs.onSnapshot(q, (snap) => aoMudar(snap.docs
+        .map((d) => ({ id: d.id, mini: d.data().mini }))
+        .filter((f) => imagemOk(f.mini))), aoFalhar);
+}
+// Miniatura e original ficam em documentos separados: a grade só baixa as miniaturas.
+async function adicionarFoto(album, foto, virarCapa) {
+    const n = await conectar();
+    const ref = n.fs.doc(n.fs.collection(n.db, "albuns", album, "fotos"));
+    const lote = n.fs.writeBatch(n.db);
+    lote.set(ref, {
+        mini: foto.mini,
+        largura: foto.largura,
+        altura: foto.altura,
+        criadoEm: n.fs.serverTimestamp(),
+        autor: await emailAtual(),
+    });
+    lote.set(n.fs.doc(n.db, "albuns", album, "originais", ref.id), { dados: foto.dados });
+    lote.update(n.fs.doc(n.db, "albuns", album), { total: n.fs.increment(1), ...(virarCapa ? { capa: foto.mini } : {}) });
+    await lote.commit();
+}
+async function pegarOriginal(album, foto) {
+    const n = await conectar();
+    const d = await n.fs.getDoc(n.fs.doc(n.db, "albuns", album, "originais", foto));
+    const dados = d.exists() ? d.data().dados : "";
+    return imagemOk(dados) ? dados : "";
+}
+async function apagarFoto(album, foto, novaCapa) {
+    const n = await conectar();
+    const lote = n.fs.writeBatch(n.db);
+    lote.delete(n.fs.doc(n.db, "albuns", album, "fotos", foto));
+    lote.delete(n.fs.doc(n.db, "albuns", album, "originais", foto));
+    lote.update(n.fs.doc(n.db, "albuns", album), { total: n.fs.increment(-1), ...(novaCapa !== null ? { capa: novaCapa } : {}) });
+    await lote.commit();
+}
+// ---------- mensagens de erro em português ----------
+function mensagemDeErro(e) {
+    const codigo = e && typeof e === "object" && "code" in e ? String(e.code) : "";
+    if (codigo === "auth/popup-closed-by-user" || codigo === "auth/cancelled-popup-request")
+        return "";
+    if (codigo === "permission-denied")
+        return "Sem permissão. Confira se a sua conta foi liberada para o álbum.";
+    if (codigo === "unavailable" || codigo === "auth/network-request-failed")
+        return "Sem conexão com a internet. Tente de novo.";
+    if (codigo === "auth/unauthorized-domain")
+        return "Este endereço não está autorizado a fazer login. Use o site planejamento-viagem-app.web.app.";
+    if (codigo === "auth/configuration-not-found" || codigo === "auth/operation-not-allowed")
+        return "O login com Google ainda não foi ativado na Firebase.";
+    if (codigo === "resource-exhausted")
+        return "O limite gratuito da Firebase de hoje acabou. Tente amanhã.";
+    if (e instanceof TypeError && /import|fetch|module/i.test(e.message))
+        return "Não consegui carregar a Firebase. Confira a internet.";
+    return "Algo deu errado" + (e instanceof Error && e.message ? `: ${e.message}` : ".");
+}
 const IC = (d) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const PIN = IC('<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>');
 const CARRO = IC('<path d="M19 17h2v-4l-2-1-2-5H7l-2 5-2 1v4h2M9 17h6"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>');
@@ -1114,6 +1345,470 @@ function editorMapa() {
   ${refs}
   ${adicionar("referencias", "referencia", "Adicionar lugar")}`;
 }
+const alb = {
+    estado: "parado",
+    erro: "",
+    usuario: null,
+    albuns: [],
+    aberto: null,
+    fotos: [],
+    pararAlbuns: null,
+    pararFotos: null,
+    iniciado: false,
+};
+const originais = new Map();
+const albumAberto = () => alb.albuns.find((a) => a.id === alb.aberto);
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+// ---------- trocar de página: #album na barra de endereço ----------
+const naPaginaAlbum = () => location.hash === "#album";
+function mostrarPagina() {
+    const album = naPaginaAlbum();
+    document.body.classList.toggle("naAlbum", album);
+    $("#paginaRoteiro").hidden = album;
+    $("#paginaAlbum").hidden = !album;
+    document.querySelectorAll("[data-pagina]").forEach((b) => {
+        const on = b.dataset.pagina === (album ? "album" : "roteiro");
+        b.classList.toggle("on", on);
+        if (on)
+            b.setAttribute("aria-current", "page");
+        else
+            b.removeAttribute("aria-current");
+    });
+    if (album)
+        iniciarAlbum();
+}
+function irParaPagina(p) {
+    if ((p === "album") === naPaginaAlbum())
+        return;
+    history.pushState(null, "", p === "album" ? "#album" : location.pathname + location.search);
+    mostrarPagina();
+    scrollTo(0, 0);
+}
+// ---------- conexão e conta ----------
+function pararOuvintes() {
+    alb.pararAlbuns?.();
+    alb.pararFotos?.();
+    alb.pararAlbuns = alb.pararFotos = null;
+}
+function falhou(e) {
+    const msg = mensagemDeErro(e);
+    if (!msg)
+        return;
+    alb.estado = "erro";
+    alb.erro = msg;
+    renderAlbum();
+}
+function iniciarAlbum() {
+    if (alb.iniciado)
+        return renderAlbum();
+    alb.iniciado = true;
+    if (!location.protocol.startsWith("http")) {
+        alb.estado = "sem-site";
+        return renderAlbum();
+    }
+    alb.estado = "carregando";
+    renderAlbum();
+    observarUsuario(async (u) => {
+        alb.usuario = u;
+        pararOuvintes();
+        alb.aberto = null;
+        if (!u) {
+            alb.estado = "entrar";
+            return renderAlbum();
+        }
+        alb.estado = "carregando";
+        renderAlbum();
+        try {
+            if (!(await estaLiberado(u.email))) {
+                alb.estado = "bloqueado";
+                return renderAlbum();
+            }
+            alb.estado = "pronto";
+            alb.pararAlbuns = await observarAlbuns((lista) => {
+                alb.albuns = lista;
+                if (alb.aberto && !albumAberto())
+                    fecharAlbum();
+                renderAlbum();
+            }, falhou);
+            renderAlbum();
+        }
+        catch (e) {
+            falhou(e);
+        }
+    }).catch((e) => {
+        alb.iniciado = false;
+        falhou(e);
+    });
+}
+async function abrirAlbum(id) {
+    alb.pararFotos?.();
+    alb.aberto = id;
+    alb.fotos = [];
+    renderAlbum();
+    scrollTo(0, 0);
+    try {
+        alb.pararFotos = await observarFotos(id, (lista) => {
+            alb.fotos = lista;
+            renderAlbum();
+            atualizarVisor();
+        }, falhou);
+    }
+    catch (e) {
+        falhou(e);
+    }
+}
+function fecharAlbum() {
+    alb.pararFotos?.();
+    alb.pararFotos = null;
+    alb.aberto = null;
+    alb.fotos = [];
+}
+// ---------- desenho da página ----------
+function cartaoConta() {
+    const u = alb.usuario;
+    if (!u)
+        return "";
+    const foto = /^https:\/\//.test(u.foto) ? `<img src="${esc(u.foto)}" alt="" referrerpolicy="no-referrer">` : "";
+    return `<div class="quem">${foto}<span>${esc(u.nome || u.email)}</span><button type="button" data-alb="sair">Sair</button></div>`;
+}
+function listaDeAlbuns() {
+    const vazio = !alb.albuns.length;
+    const novo = `<button type="button" class="quadroMais" data-alb="novo"><span class="mais" aria-hidden="true">+</span><span>Novo álbum</span></button>`;
+    const capas = alb.albuns
+        .map((a) => `<button type="button" class="capaAlbum" data-alb="abrir" data-id="${esc(a.id)}">
+      ${a.capa ? `<img src="${a.capa}" alt="" loading="lazy">` : '<span class="semCapa" aria-hidden="true">📷</span>'}
+      <span class="nome">${esc(a.nome)}</span><span class="qtd">${plural(a.total, "foto", "fotos")}</span></button>`)
+        .join("");
+    return `<div class="grade${vazio ? " vazia" : ""}">${novo}${capas}</div>
+  ${vazio ? '<p class="sub centro">Toque no <b>+</b> para criar o primeiro álbum e escolher as fotos.</p>' : ""}`;
+}
+function albumAbertoHtml() {
+    const a = albumAberto();
+    if (!a)
+        return '<p class="sub">Carregando…</p>';
+    const fotos = alb.fotos
+        .map((f, i) => `<button type="button" class="miniatura" data-alb="ver" data-i="${i}" aria-label="Ver foto ${i + 1}"><img src="${f.mini}" alt="" loading="lazy"></button>`)
+        .join("");
+    return `<div class="topo"><button type="button" data-alb="voltar">← Álbuns</button>
+    <div class="acoes"><button type="button" data-alb="renomear">✏️ Renomear</button><button type="button" class="perigo" data-alb="apagarAlbum">🗑️ Apagar álbum</button></div></div>
+    <h2 class="nomeAlbum">${esc(a.nome)}</h2><p class="sub">${plural(a.total, "foto", "fotos")}</p>
+    <div class="grade fotos"><button type="button" class="quadroMais" data-alb="adicionar"><span class="mais" aria-hidden="true">+</span><span>Adicionar fotos</span></button>${fotos}</div>`;
+}
+function conteudoAlbum() {
+    switch (alb.estado) {
+        case "sem-site":
+            return `<p>O álbum guarda as fotos na internet para a família ver de qualquer aparelho. Ele funciona no site publicado:</p>
+        <div class="linha"><a class="btn pri" href="https://planejamento-viagem-app.web.app/#album">Abrir o álbum no site</a></div>`;
+        case "erro":
+            return `<p>${esc(alb.erro)}</p><div class="linha"><button type="button" class="pri" data-alb="tentar">Tentar de novo</button></div>`;
+        case "entrar":
+            return `<p>As fotos ficam guardadas na internet e só as contas liberadas da família conseguem ver.</p>
+        <p class="sub">Entre com a sua conta Google para ver e adicionar fotos.</p>
+        <div class="linha"><button type="button" class="pri" data-alb="entrar">Entrar com Google</button></div>`;
+        case "bloqueado":
+            return `<p>A conta <b>${esc(alb.usuario ? alb.usuario.email : "")}</b> ainda não tem acesso ao álbum.</p>
+        <p class="sub">Peça para quem organiza a viagem liberar este e-mail e depois recarregue a página.</p>`;
+        case "pronto":
+            return alb.aberto ? albumAbertoHtml() : listaDeAlbuns();
+        default:
+            return '<p class="sub">Carregando…</p>';
+    }
+}
+function renderAlbum() {
+    if (!naPaginaAlbum())
+        return;
+    $("#paginaAlbum").innerHTML = `<section class="card"><div class="topo"><h2>📷 Álbum</h2>${cartaoConta()}</div>
+    ${alb.estado === "pronto" && !alb.aberto ? '<p class="sub">Fotos da viagem para a família toda ver.</p>' : ""}
+    <div class="albumCorpo">${conteudoAlbum()}</div></section>`;
+}
+// ---------- janela de novo álbum / adicionar fotos / renomear ----------
+let modo = "novo";
+let escolhidas = [];
+let enviando = false;
+function abrirDialogo(m) {
+    modo = m;
+    limparEscolhidas();
+    const a = albumAberto();
+    $("#dialogoTitulo").textContent = m === "novo" ? "Novo álbum" : m === "adicionar" ? `Adicionar fotos em “${a ? a.nome : ""}”` : "Renomear álbum";
+    $("#campoNome").hidden = m === "adicionar";
+    $("#campoFotos").hidden = m === "renomear";
+    $("#nomeAlbum").value = m === "renomear" && a ? a.nome : "";
+    $("#dialogoOk").textContent = m === "novo" ? "Criar álbum" : m === "adicionar" ? "Enviar fotos" : "Salvar";
+    $("#dialogoErro").textContent = "";
+    $("#envio").hidden = true;
+    $("#dialogoAlbum").showModal();
+    (m === "adicionar" ? $("#escolherFotos") : $("#nomeAlbum")).focus();
+}
+function limparEscolhidas() {
+    escolhidas.forEach((e) => URL.revokeObjectURL(e.url));
+    escolhidas = [];
+    renderEscolhidas();
+}
+function juntarEscolhidas(arquivos) {
+    for (const arquivo of Array.from(arquivos)) {
+        if (!arquivo.type.startsWith("image/"))
+            continue;
+        escolhidas.push({ arquivo, url: URL.createObjectURL(arquivo) });
+    }
+    renderEscolhidas();
+}
+function renderEscolhidas() {
+    $("#previas").innerHTML = escolhidas
+        .map((e, i) => `<div class="previa"><img src="${e.url}" alt=""><button type="button" data-alb="tirarEscolhida" data-i="${i}" aria-label="Tirar esta foto">×</button></div>`)
+        .join("");
+    // Arquivo que o navegador não consegue abrir: aviso no lugar da prévia.
+    document.querySelectorAll("#previas img").forEach((img) => img.addEventListener("error", () => {
+        const caixa = img.parentElement;
+        caixa.classList.add("ruim");
+        img.replaceWith(document.createTextNode("⚠️ não abre"));
+    }));
+    $("#qtdEscolhidas").textContent = escolhidas.length ? plural(escolhidas.length, "foto escolhida", "fotos escolhidas") : "";
+}
+function travarDialogo(travar) {
+    enviando = travar;
+    document.querySelectorAll("#dialogoAlbum button").forEach((b) => (b.disabled = travar));
+    $("#nomeAlbum").disabled = travar;
+}
+async function confirmarDialogo() {
+    if (enviando)
+        return;
+    const erro = $("#dialogoErro");
+    const nome = $("#nomeAlbum").value.trim();
+    erro.textContent = "";
+    if (modo !== "adicionar" && !nome) {
+        erro.textContent = "Dê um nome ao álbum.";
+        return $("#nomeAlbum").focus();
+    }
+    if (modo === "adicionar" && !escolhidas.length) {
+        erro.textContent = "Escolha pelo menos uma foto.";
+        return;
+    }
+    travarDialogo(true);
+    try {
+        if (modo === "renomear") {
+            await renomearAlbum(alb.aberto, nome);
+            $("#dialogoAlbum").close();
+            return;
+        }
+        const id = modo === "novo" ? await criarAlbum(nome) : alb.aberto;
+        const total = escolhidas.length;
+        let capa = modo === "novo" || !(albumAberto() && albumAberto().capa);
+        let ruins = 0;
+        if (total)
+            $("#envio").hidden = false;
+        for (let i = 0; i < total; i++) {
+            $("#envioTxt").textContent = `Enviando ${i + 1} de ${total}…`;
+            $("#envioBarra").style.width = `${(i / total) * 100}%`;
+            try {
+                await adicionarFoto(id, await prepararFoto(escolhidas[i].arquivo), capa);
+                capa = false;
+            }
+            catch (e) {
+                if (!(e instanceof FotoInvalida))
+                    throw e;
+                ruins++;
+            }
+        }
+        $("#envioBarra").style.width = "100%";
+        $("#dialogoAlbum").close();
+        if (modo === "novo")
+            abrirAlbum(id);
+        const enviadas = total - ruins;
+        toast(ruins
+            ? `${plural(enviadas, "foto enviada", "fotos enviadas")}. ${plural(ruins, "não pôde ser lida", "não puderam ser lidas")} (formato não suportado).`
+            : modo === "novo"
+                ? `Álbum criado${total ? ` com ${plural(total, "foto", "fotos")}` : ""}.`
+                : `${plural(enviadas, "foto enviada", "fotos enviadas")}.`);
+    }
+    catch (e) {
+        erro.textContent = mensagemDeErro(e) || "Não foi possível concluir.";
+    }
+    finally {
+        travarDialogo(false);
+    }
+}
+// ---------- visualizador de fotos ----------
+let visorId = null;
+const indiceNoVisor = () => alb.fotos.findIndex((f) => f.id === visorId);
+function abrirVisor(i) {
+    const f = alb.fotos[i];
+    if (!f)
+        return;
+    visorId = f.id;
+    const v = $("#visor");
+    if (!v.open)
+        v.showModal();
+    atualizarVisor();
+}
+function atualizarVisor() {
+    const v = $("#visor");
+    if (!v.open || !visorId || !alb.aberto)
+        return;
+    const i = indiceNoVisor();
+    if (i < 0)
+        return v.close();
+    const f = alb.fotos[i];
+    const album = alb.aberto;
+    const img = $("#visorImg");
+    const baixar = $("#visorBaixar");
+    const nomeArquivo = (albumAberto()?.nome || "foto").replace(/[\\/:*?"<>|]+/g, "-");
+    $("#visorTxt").textContent = `${i + 1} de ${alb.fotos.length}`;
+    $("#visorAnterior").disabled = i === 0;
+    $("#visorProxima").disabled = i === alb.fotos.length - 1;
+    const mostrar = (dados) => {
+        img.src = dados;
+        baixar.href = dados;
+        baixar.download = `${nomeArquivo} ${i + 1}.jpg`;
+    };
+    const pronto = originais.get(f.id);
+    if (pronto)
+        return mostrar(pronto);
+    mostrar(f.mini);
+    pegarOriginal(album, f.id)
+        .then((dados) => {
+        if (!dados)
+            return;
+        originais.set(f.id, dados);
+        if (visorId === f.id)
+            mostrar(dados);
+    })
+        .catch(() => { });
+}
+async function apagarFotoDoVisor() {
+    const i = indiceNoVisor();
+    const f = alb.fotos[i];
+    const a = albumAberto();
+    if (!f || !a)
+        return;
+    const outra = alb.fotos[i + 1] || alb.fotos[i - 1];
+    visorId = outra ? outra.id : null;
+    try {
+        await apagarFoto(a.id, f.id, a.capa === f.mini ? (outra ? outra.mini : "") : null);
+        originais.delete(f.id);
+        if (!outra)
+            $("#visor").close();
+        toast("Foto apagada.");
+    }
+    catch (e) {
+        visorId = f.id;
+        toast(mensagemDeErro(e) || "Não foi possível apagar.");
+    }
+}
+// ---------- cliques da página Álbum e das janelas ----------
+document.addEventListener("click", async (e) => {
+    const el = e.target;
+    const pg = el.closest("[data-pagina]");
+    if (pg)
+        return irParaPagina(pg.dataset.pagina || "");
+    // Clique fora da caixa fecha a janela (o próprio <dialog> é o fundo).
+    if (el instanceof HTMLDialogElement && !enviando)
+        return el.close();
+    if (el.classList.contains("visorImg"))
+        return $("#visor").close();
+    const b = el.closest("[data-alb]");
+    if (!b || b.disabled)
+        return;
+    const a = b.dataset.alb;
+    try {
+        if (a === "entrar")
+            await entrarComGoogle();
+        else if (a === "sair")
+            await sairDaConta();
+        else if (a === "tentar") {
+            alb.iniciado = false;
+            iniciarAlbum();
+        }
+        else if (a === "novo")
+            abrirDialogo("novo");
+        else if (a === "adicionar")
+            abrirDialogo("adicionar");
+        else if (a === "renomear")
+            abrirDialogo("renomear");
+        else if (a === "abrir")
+            abrirAlbum(b.dataset.id || "");
+        else if (a === "voltar") {
+            fecharAlbum();
+            renderAlbum();
+        }
+        else if (a === "apagarAlbum") {
+            const atual = albumAberto();
+            if (!atual || !confirmar(b, `Tocar de novo para apagar ${plural(atual.total, "foto", "fotos")}`))
+                return;
+            b.disabled = true;
+            b.textContent = "Apagando…";
+            await apagarAlbum(atual.id);
+            toast(`Álbum “${atual.nome}” apagado.`);
+        }
+        else if (a === "cancelar")
+            $("#dialogoAlbum").close();
+        else if (a === "tirarEscolhida") {
+            const [tirada] = escolhidas.splice(Number(b.dataset.i), 1);
+            if (tirada)
+                URL.revokeObjectURL(tirada.url);
+            renderEscolhidas();
+        }
+        else if (a === "ver")
+            abrirVisor(Number(b.dataset.i));
+        else if (a === "anterior")
+            abrirVisor(indiceNoVisor() - 1);
+        else if (a === "proxima")
+            abrirVisor(indiceNoVisor() + 1);
+        else if (a === "fecharVisor")
+            $("#visor").close();
+        else if (a === "apagarFoto") {
+            if (confirmar(b, "Tocar de novo para apagar"))
+                await apagarFotoDoVisor();
+        }
+    }
+    catch (erro) {
+        const msg = mensagemDeErro(erro);
+        if (msg)
+            toast(msg);
+        renderAlbum();
+    }
+});
+$("#formAlbum").addEventListener("submit", (e) => {
+    e.preventDefault();
+    confirmarDialogo();
+});
+$("#dialogoAlbum").addEventListener("cancel", (e) => {
+    if (enviando)
+        e.preventDefault();
+});
+$("#dialogoAlbum").addEventListener("close", limparEscolhidas);
+$("#visor").addEventListener("close", () => {
+    visorId = null;
+    $("#visorImg").removeAttribute("src");
+});
+$("#fotosAlbum").addEventListener("change", (e) => {
+    const input = e.currentTarget;
+    if (input.files)
+        juntarEscolhidas(input.files);
+    input.value = "";
+});
+$("#escolherFotos").addEventListener("click", () => $("#fotosAlbum").click());
+$("#nomeAlbum").addEventListener("input", () => ($("#dialogoErro").textContent = ""));
+const areaFotos = $("#campoFotos");
+areaFotos.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    areaFotos.classList.add("arrastando");
+});
+areaFotos.addEventListener("dragleave", () => areaFotos.classList.remove("arrastando"));
+areaFotos.addEventListener("drop", (e) => {
+    e.preventDefault();
+    areaFotos.classList.remove("arrastando");
+    if (e.dataTransfer)
+        juntarEscolhidas(e.dataTransfer.files);
+});
+document.addEventListener("keydown", (e) => {
+    if (!$("#visor").open)
+        return;
+    if (e.key === "ArrowLeft")
+        abrirVisor(indiceNoVisor() - 1);
+    if (e.key === "ArrowRight")
+        abrirVisor(indiceNoVisor() + 1);
+});
+window.addEventListener("popstate", mostrarPagina);
 // ---------- capa com a contagem regressiva ----------
 function renderCapa() {
     $("#boasVindas").textContent = viagem.boasVindas || "Bem-vindos à nossa viagem!";
@@ -1483,5 +2178,6 @@ async function lerLink() {
 }
 // Início da página
 render();
+mostrarPagina();
 lerLink();
 window.addEventListener("hashchange", () => lerLink());

@@ -1,4 +1,7 @@
 {
+  "firestore": {
+    "rules": "backend/firestore.rules"
+  },
   "hosting": {
     "public": "_site",
     "predeploy": ["npm run site"],
