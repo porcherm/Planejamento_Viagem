@@ -167,6 +167,16 @@ Qualquer conta Google com e-mail verificado. Não há lista de liberados. As reg
 
 As regras também só aceitam imagens JPEG dentro do limite de tamanho.
 
+### Segurança
+
+O que protege o álbum e o site, e como foi conferido:
+
+- **Regras do banco** (`backend/firestore.rules`): só contas com e-mail verificado; cada álbum só é lido por quem o criou ou por quem foi adicionado; membros só enviam fotos e aumentam o total em 1; só o dono apaga, renomeia e compartilha. As regras recusam campos extras, datas e autores falsos, imagens que não sejam JPEG e acima do limite de tamanho, e listas de membros acima de 20.
+- **Texto da pessoa nunca vira HTML**: tudo passa por `esc()`, e imagens só entram se forem `data:image/jpeg;base64,…` válidas. Links de viagem, arquivos importados e dados do banco são normalizados antes de aparecer.
+- **Cabeçalhos do site** (`firebase.json`, só na Firebase Hosting): `Content-Security-Policy` (scripts só do próprio site e da Google, sem `eval`; é por isso que o SDK da Firebase é carregado por `frontend/js/carregar-sdk.js`), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy` e `Permissions-Policy`. As páginas `/__/` da Firebase, usadas no login, ficam fora desses cabeçalhos de propósito. O GitHub Pages não permite cabeçalhos, então lá só valem as proteções do código.
+- **A chave `apiKey` do código não é segredo**: ela só identifica o projeto. Quem protege os dados são as regras acima. Ela está limitada aos serviços da Firebase; para endurecer mais, restrinja por endereço em Google Cloud → APIs e serviços → Credenciais → "Browser key" → Restrições de sites (`planejamento-viagem-app.web.app`, `planejamento-viagem-app.firebaseapp.com` e `porcherm.github.io`).
+- **Limite conhecido**: qualquer conta Google pode criar álbuns e fotos dentro do plano gratuito. Se o uso crescer, ative o App Check na Firebase.
+
 ### Login com Google (configuração única)
 
 Em [Authentication](https://console.firebase.google.com/project/planejamento-viagem-app/authentication) → **Vamos começar** → **Sign-in method** → **Google** → **Ativar** → escolha o e-mail de suporte → **Salvar**.

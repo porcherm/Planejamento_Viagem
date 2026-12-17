@@ -36,6 +36,11 @@ service cloud.firestore {
         && valor.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
     }
 
+    // Só os campos que o app usa; nada de campos extras para inflar o banco.
+    function camposDoAlbum(dados) {
+      return dados.keys().hasOnly(['nome', 'capa', 'total', 'criadoEm', 'criadoPor', 'donoNome', 'membros']);
+    }
+
     function nomeValido(nome) {
       return nome is string && nome.size() > 0 && nome.size() <= 80;
     }
@@ -45,6 +50,8 @@ service cloud.firestore {
       allow delete: if logado() && ehDono(resource.data);
 
       allow create: if logado()
+        && camposDoAlbum(request.resource.data)
+        && request.resource.data.criadoEm == request.time
         && ehDono(request.resource.data)
         && nomeValido(request.resource.data.nome)
         && request.resource.data.donoNome is string
@@ -57,31 +64,39 @@ service cloud.firestore {
       allow update: if logado()
         && ehDono(resource.data)
         && ehDono(request.resource.data)
+        && camposDoAlbum(request.resource.data)
+        && request.resource.data.criadoEm == resource.data.criadoEm
         && nomeValido(request.resource.data.nome)
         && request.resource.data.get('membros', []) is list
         && request.resource.data.get('membros', []).size() <= 20
+        && request.resource.data.get('membros', []).join(',').size() <= 2500
         && request.resource.data.total is int
         && request.resource.data.total >= 0
         && (request.resource.data.capa == '' || imagem(request.resource.data.capa, 200000));
 
-      // Um membro só mexe no total e na capa (ao enviar uma foto).
+      // Um membro só mexe no total (+1) e na capa, ao enviar uma foto.
       allow update: if logado()
         && ehMembro(resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['total', 'capa'])
-        && request.resource.data.total is int
-        && request.resource.data.total >= 0
+        && request.resource.data.total == resource.data.total + 1
         && (request.resource.data.capa == '' || imagem(request.resource.data.capa, 200000));
 
       // Miniaturas (grade) e fotos grandes ficam separadas.
       match /fotos/{foto} {
         allow read: if logado() && (ehDono(pai(album)) || ehMembro(pai(album)));
         allow create: if logado() && (ehDono(pai(album)) || ehMembro(pai(album)))
+          && request.resource.data.keys().hasOnly(['mini', 'largura', 'altura', 'criadoEm', 'autor'])
+          && request.resource.data.autor == request.auth.uid
+          && request.resource.data.criadoEm == request.time
+          && request.resource.data.largura is number && request.resource.data.largura > 0 && request.resource.data.largura <= 20000
+          && request.resource.data.altura is number && request.resource.data.altura > 0 && request.resource.data.altura <= 20000
           && imagem(request.resource.data.mini, 200000);
         allow delete: if logado() && ehDono(pai(album));
       }
       match /originais/{foto} {
         allow read: if logado() && (ehDono(pai(album)) || ehMembro(pai(album)));
         allow create: if logado() && (ehDono(pai(album)) || ehMembro(pai(album)))
+          && request.resource.data.keys().hasOnly(['dados'])
           && imagem(request.resource.data.dados, 1000000);
         allow delete: if logado() && ehDono(pai(album));
       }
