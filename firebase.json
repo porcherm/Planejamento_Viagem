@@ -1,0 +1,12 @@
+{
+  "hosting": {
+    "public": "_site",
+    "predeploy": ["npm run site"],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      }
+    ]
+  }
+}

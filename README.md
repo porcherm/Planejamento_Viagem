@@ -4,7 +4,7 @@ Planner de viagem para montar e acompanhar um roteiro dia a dia: destino, datas,
 
 Na primeira visita aparece uma viagem de exemplo, cinco dias por Carneiros, Maragogi e Santo Aleixo (PE/AL). Dá para editá-la ou começar uma viagem nova do zero.
 
-**Site:** https://porcherm.github.io/Planejamento_Viagem/
+**Site:** https://planejamento-viagem-app.web.app (também em https://porcherm.github.io/Planejamento_Viagem/)
 
 ## Como usar
 
@@ -77,6 +77,7 @@ HTML, CSS e TypeScript, sem servidor nem banco de dados. A viagem inteira é um 
 - `frontend/src/infra`: o que fica salvo no navegador, arquivo e link
 - `frontend/src/shared`: funções de apoio
 - `frontend/js`: JavaScript gerado (não editar)
+- `scripts`: monta a pasta `_site/` publicada na Firebase
 
 ### Como a edição funciona
 
@@ -105,3 +106,30 @@ O site é a pasta `frontend`, publicada pelo branch `gh-pages`. Depois de fazer 
 git push origin main
 git subtree push --prefix frontend origin gh-pages
 ```
+
+## Publicar na Firebase Hosting
+
+Mesma configuração do projeto de orçamento de jardinagem: a Firebase publica a pasta `_site/`, gerada antes de cada envio. Ela leva só `index.html`, `css/` e `js/`, sem o código-fonte em TypeScript.
+
+- `firebase.json`: publica `_site/`, roda `npm run site` antes (compila e gera a pasta) e manda os navegadores conferirem se há versão nova (`no-cache`).
+- `.firebaserc`: o projeto da Firebase, `planejamento-viagem-app`.
+- `scripts/gerar-site.js`: copia os arquivos do site para `_site/`.
+
+### Primeira vez
+
+1. Instale a CLI e entre na conta: `npm install -g firebase-tools` e `firebase login`.
+2. O projeto `planejamento-viagem-app` já existe. Para usar outro, crie com `firebase projects:create <id>` e troque o ID em `.firebaserc`.
+
+### Publicar
+
+```bash
+npm run deploy
+```
+
+O site fica em https://planejamento-viagem-app.web.app
+
+O `npm run deploy` usa `--project default`, ou seja, sempre o projeto do `.firebaserc`. Sem isso, a CLI pode publicar no projeto marcado com `firebase use` numa pasta acima desta.
+
+Para ver a pasta que vai ser publicada sem enviar nada: `npm run site`.
+
+A viagem de cada pessoa fica no navegador dela: a Firebase só hospeda as páginas, sem banco de dados nem login.

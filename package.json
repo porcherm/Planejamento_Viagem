@@ -1,10 +1,13 @@
 {
   "name": "cronograma_viagens",
   "version": "1.0.0",
+  "description": "Planner de viagem editável que roda no navegador.",
   "private": true,
   "scripts": {
     "build": "tsc -p .",
-    "watch": "tsc -p . --watch"
+    "watch": "tsc -p . --watch",
+    "site": "npm run build && node scripts/gerar-site.js",
+    "deploy": "firebase deploy --only hosting --project default"
   },
   "devDependencies": {
     "typescript": "^5"
