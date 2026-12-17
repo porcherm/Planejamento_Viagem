@@ -84,20 +84,10 @@ async function sairDaConta(): Promise<void> {
   await n.fa.signOut(n.auth);
 }
 
-// O acesso é liberado no console da Firebase: coleção "liberados", um documento por e-mail.
-async function estaLiberado(email: string): Promise<boolean> {
+// Identificador da conta que está usando o álbum: cada pessoa só enxerga o que criou.
+async function contaAtual(): Promise<string> {
   const n = await conectar();
-  try {
-    return (await n.fs.getDoc(n.fs.doc(n.db, "liberados", email))).exists();
-  } catch (e: Qualquer) {
-    if (e && e.code === "permission-denied") return false;
-    throw e;
-  }
-}
-
-async function emailAtual(): Promise<string> {
-  const n = await conectar();
-  return (n.auth.currentUser && n.auth.currentUser.email) || "";
+  return (n.auth.currentUser && n.auth.currentUser.uid) || "";
 }
 
 // ---------- álbuns ----------
@@ -106,16 +96,17 @@ const imagemOk = (s: unknown): s is string => typeof s === "string" && IMAGEM_VA
 
 async function observarAlbuns(aoMudar: (l: Album[]) => void, aoFalhar: (e: unknown) => void): Promise<() => void> {
   const n = await conectar();
-  const q = n.fs.query(n.fs.collection(n.db, "albuns"), n.fs.orderBy("criadoEm", "desc"));
+  const q = n.fs.query(n.fs.collection(n.db, "albuns"), n.fs.where("criadoPor", "==", await contaAtual()));
   return n.fs.onSnapshot(
     q,
-    (snap: Qualquer) =>
+    (snap: Qualquer) => {
+      // Mais novos primeiro; um álbum recém-criado ainda sem data do servidor vem no topo.
+      const quando = (x: Qualquer) => (x.criadoEm && x.criadoEm.toMillis ? x.criadoEm.toMillis() : Infinity);
+      const itens = snap.docs.map((d: Qualquer) => ({ d, x: d.data() })).sort((a: Qualquer, b: Qualquer) => quando(b.x) - quando(a.x));
       aoMudar(
-        snap.docs.map((d: Qualquer) => {
-          const x = d.data();
-          return { id: d.id, nome: comoTexto(x.nome) || "Sem nome", capa: imagemOk(x.capa) ? x.capa : "", total: Number(x.total) || 0 };
-        })
-      ),
+        itens.map(({ d, x }: Qualquer) => ({ id: d.id, nome: comoTexto(x.nome) || "Sem nome", capa: imagemOk(x.capa) ? x.capa : "", total: Number(x.total) || 0 }))
+      );
+    },
     aoFalhar
   );
 }
@@ -127,7 +118,7 @@ async function criarAlbum(nome: string): Promise<string> {
     capa: "",
     total: 0,
     criadoEm: n.fs.serverTimestamp(),
-    criadoPor: await emailAtual(),
+    criadoPor: await contaAtual(),
   });
   return ref.id;
 }
@@ -179,7 +170,7 @@ async function adicionarFoto(album: string, foto: FotoPronta, virarCapa: boolean
     largura: foto.largura,
     altura: foto.altura,
     criadoEm: n.fs.serverTimestamp(),
-    autor: await emailAtual(),
+    autor: await contaAtual(),
   });
   lote.set(n.fs.doc(n.db, "albuns", album, "originais", ref.id), { dados: foto.dados });
   lote.update(n.fs.doc(n.db, "albuns", album), { total: n.fs.increment(1), ...(virarCapa ? { capa: foto.mini } : {}) });
@@ -206,7 +197,7 @@ async function apagarFoto(album: string, foto: string, novaCapa: string | null):
 function mensagemDeErro(e: unknown): string {
   const codigo = e && typeof e === "object" && "code" in e ? String((e as Qualquer).code) : "";
   if (codigo === "auth/popup-closed-by-user" || codigo === "auth/cancelled-popup-request") return "";
-  if (codigo === "permission-denied") return "Sem permissão. Confira se a sua conta foi liberada para o álbum.";
+  if (codigo === "permission-denied") return "Sem permissão para isso. Entre com a conta que criou este álbum.";
   if (codigo === "unavailable" || codigo === "auth/network-request-failed") return "Sem conexão com a internet. Tente de novo.";
   if (codigo === "auth/unauthorized-domain") return "Este endereço não está autorizado a fazer login. Use o site planejamento-viagem-app.web.app.";
   if (codigo === "auth/configuration-not-found" || codigo === "auth/operation-not-allowed")

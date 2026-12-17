@@ -1,16 +1,19 @@
 rules_version = '2';
 
 // Regras do banco do Álbum (Cloud Firestore).
-// Só contas Google liberadas veem, criam ou apagam álbuns e fotos.
-// Para liberar alguém: console da Firebase → Firestore → coleção "liberados"
-// → novo documento com o ID igual ao e-mail da pessoa, em letras minúsculas.
+// Qualquer pessoa com conta Google (e-mail verificado) pode entrar e criar álbuns,
+// mas cada álbum e suas fotos só podem ser vistos, alterados ou apagados por quem os criou.
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function liberado() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
-        && exists(/databases/$(database)/documents/liberados/$(request.auth.token.email));
+    function logado() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    // Quem criou o álbum (guardado no próprio documento do álbum).
+    function dono(album) {
+      return logado()
+        && get(/databases/$(database)/documents/albuns/$(album)).data.criadoPor == request.auth.uid;
     }
 
     // Imagem JPEG em base64, abaixo do limite de tamanho.
@@ -20,14 +23,18 @@ service cloud.firestore {
         && valor.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
     }
 
-    // Cada pessoa só consegue conferir o próprio e-mail; a lista é editada só no console.
-    match /liberados/{email} {
-      allow get: if request.auth != null && request.auth.token.email == email;
-    }
-
     match /albuns/{album} {
-      allow read, delete: if liberado();
-      allow create, update: if liberado()
+      allow read, delete: if logado() && resource.data.criadoPor == request.auth.uid;
+      allow create: if logado()
+        && request.resource.data.criadoPor == request.auth.uid
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() > 0
+        && request.resource.data.nome.size() <= 80
+        && request.resource.data.total == 0
+        && request.resource.data.capa == '';
+      allow update: if logado()
+        && resource.data.criadoPor == request.auth.uid
+        && request.resource.data.criadoPor == request.auth.uid
         && request.resource.data.nome is string
         && request.resource.data.nome.size() > 0
         && request.resource.data.nome.size() <= 80
@@ -37,12 +44,12 @@ service cloud.firestore {
 
       // Miniaturas (grade) e fotos grandes ficam separadas.
       match /fotos/{foto} {
-        allow read, delete: if liberado();
-        allow create: if liberado() && imagem(request.resource.data.mini, 200000);
+        allow read, delete: if dono(album);
+        allow create: if dono(album) && imagem(request.resource.data.mini, 200000);
       }
       match /originais/{foto} {
-        allow read, delete: if liberado();
-        allow create: if liberado() && imagem(request.resource.data.dados, 1000000);
+        allow read, delete: if dono(album);
+        allow create: if dono(album) && imagem(request.resource.data.dados, 1000000);
       }
     }
   }

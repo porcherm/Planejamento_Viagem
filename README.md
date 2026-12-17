@@ -62,9 +62,9 @@ Antes de viajar, confirme as marés na tábua oficial da Marinha.
 
 ### Álbum de fotos
 
-No topo da página, **📷 Álbum** abre os álbuns da família. As fotos ficam guardadas na Firebase, então todo mundo vê as mesmas, de qualquer aparelho.
+No topo da página, **📷 Álbum** abre os seus álbuns. As fotos ficam guardadas na Firebase, ligadas à sua conta Google, então você as vê de qualquer aparelho em que entrar. Qualquer pessoa pode entrar com a própria conta, mas cada uma vê só o que criou.
 
-1. Toque em **Entrar com Google**. Só contas liberadas conseguem ver o álbum (veja [Liberar quem pode usar o álbum](#liberar-quem-pode-usar-o-álbum)).
+1. Toque em **Entrar com Google**.
 2. Toque no quadrado com **+** para criar um álbum: dê um nome e escolha as fotos (ou arraste para a janela, no computador).
 3. Toque num álbum para ver as fotos. Dentro dele, **+ Adicionar fotos** envia mais, e tocar numa foto abre em tela cheia, com **⬇️ Baixar** e **🗑️ Apagar**.
 4. **✏️ Renomear** e **🗑️ Apagar álbum** ficam no topo do álbum. Apagar pede um segundo toque.
@@ -156,15 +156,9 @@ Em outro computador, instale a CLI e entre na conta antes do primeiro envio: `np
 
 A viagem de cada pessoa fica no navegador dela. Só o Álbum usa o banco (Cloud Firestore, em São Paulo) e o login com Google.
 
-### Liberar quem pode usar o álbum
+### Quem pode usar o álbum
 
-No [console da Firebase](https://console.firebase.google.com/project/planejamento-viagem-app/firestore/databases/-default-/data):
-
-1. Firestore Database → **Iniciar coleção** (ou abra a coleção `liberados`, se já existir).
-2. ID da coleção: `liberados`. ID do documento: o e-mail da conta Google da pessoa, **em letras minúsculas**. Não precisa de campos.
-3. Para tirar o acesso, apague o documento.
-
-As regras (`backend/firestore.rules`) só deixam contas liberadas verem, criarem ou apagarem álbuns e fotos, e só aceitam imagens JPEG dentro do limite de tamanho. Ninguém consegue se liberar pelo site.
+Qualquer conta Google com e-mail verificado. Não há lista de liberados. As regras (`backend/firestore.rules`) gravam em cada álbum a conta que o criou e só deixam essa conta ver, alterar ou apagar o álbum e as fotos dele. Também só aceitam imagens JPEG dentro do limite de tamanho.
 
 ### Login com Google (configuração única)
 
