@@ -26,6 +26,7 @@
     "frontend/src/ui/tela.ts",
     "frontend/src/ui/editor.ts",
     "frontend/src/ui/album.ts",
+    "frontend/src/ui/recados.ts",
     "frontend/src/app/contagem.ts",
     "frontend/src/app/eventos.ts",
     "frontend/src/main.ts"

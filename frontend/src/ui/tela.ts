@@ -83,7 +83,7 @@ function renderProgresso(): void {
   const n = ids.filter((id) => feitos.has(id)).length;
   const fr = ids.length ? n / ids.length : 0;
   $("#progTxt").textContent = ids.length ? `${n} de ${ids.length} concluídas (${Math.round(fr * 100)}%)` : "Ainda não há paradas.";
-  $("#progBar").style.left = `calc(${fr * 100}% - ${fr * 40}px)`;
+  $("#progBar").style.left = `calc(${fr * 100}% - ${fr * 64}px)`;
   $("#filtros").innerHTML = [["todas", "Todas"], ["pendentes", "Pendentes"], ["feitas", "Feitas"]]
     .map(([v, t]) => `<button data-f="${v}" class="${filtro === v ? "on" : ""}" aria-pressed="${filtro === v}">${t}</button>`)
     .join("");

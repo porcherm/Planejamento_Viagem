@@ -1,0 +1,46 @@
+/* ==========================================================================
+   TEMA DA VIAGEM
+   --------------------------------------------------------------------------
+   Este é o único arquivo que precisa mudar para dar outra "cara" ao site
+   (outra praia, uma serra, uma cidade de inverno...). Ele só define variáveis:
+   o resto do visual (css/estilos.css) lê estes valores.
+
+   Como usar:
+   1. Troque os valores abaixo (ou peça a uma IA: veja docs/TEMA_PROMPT.md).
+   2. Se mudar a fonte do título, troque também o <link> do Google Fonts
+      no <head> do index.html.
+   3. Recarregue a página (Ctrl+F5).
+
+   Tema atual: "Pernambuco": céu e mar turquesa, areia clara, correio aéreo em
+   vermelho e azul, destaques em coral.
+   ========================================================================== */
+
+:root {
+  /* ---- cores do cabeçalho (o céu atrás do cartão-postal) ---- */
+  --tema-ceu-topo: #7fdce3;   /* topo do degradê do céu */
+  --tema-ceu-base: #0fa3b1;   /* base do degradê; encosta na onda de areia */
+
+  /* ---- cores principais da interface ---- */
+  --tema-primaria: #06707c;   /* títulos, botão principal, texto do cartão-postal */
+  --tema-secundaria: #0fa3b1; /* contorno dos botões e das abas */
+  --tema-tinta: #05363c;      /* texto escuro sobre o céu e botão ativo do topo */
+  --tema-destaque: #e8644b;   /* acento quente: faixa do correio, xizinho, selo "Cartão-postal" */
+  --tema-mar-fundo: #1f8a94;  /* verde-azulado fundo: faixa de mar do progresso, faixa do correio */
+  --tema-sol: #ffd66b;        /* amarelo: sombra do título do cartão, foco dos balões */
+
+  /* ---- papel e areia ---- */
+  --tema-areia: #f7ecd2;      /* fundo da página e onda de areia do cabeçalho */
+  --tema-papel: #fffaf0;      /* papel do cartão-postal */
+
+  /* ---- tipografia e texto ---- */
+  --tema-fonte-titulo: "Fredoka"; /* fonte do cartão-postal e do subtítulo (carregue-a no <head>) */
+  --tema-selo-texto: "Cartão-postal · Brasil"; /* linha pequena acima do título do cartão */
+
+  /* ---- cores base do restante da página (mesmos nomes usados em estilos.css) ---- */
+  --mar: #0a8794;             /* barra de progresso, horários, passeios */
+  --fundo: var(--tema-areia); /* fundo da página */
+  --areia: #e9d4a4;           /* faixas e selos de areia */
+  --verde: #2f7d4f;           /* estados "feito" e confirmações */
+  --tx: #173f45;              /* texto corrido */
+  --sub: #557378;             /* texto secundário */
+}
