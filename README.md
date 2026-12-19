@@ -80,16 +80,28 @@ Abra o site, ou clique duas vezes em `frontend/index.html`.
 
 HTML, CSS e TypeScript, sem servidor nem banco de dados. A viagem inteira é um objeto `Viagem`, definido em [frontend/src/domain/tipos.ts](frontend/src/domain/tipos.ts). Ele fica salvo no `localStorage` e é o mesmo formato do arquivo `.json`.
 
+### Documentação
+
+| Para | Leia |
+| --- | --- |
+| Copiar o projeto e fazer a sua própria versão, passo a passo | [docs/PERSONALIZAR.md](docs/PERSONALIZAR.md) |
+| Pedir a uma IA o tema (cores, fonte, textos) da sua viagem | [docs/TEMA_PROMPT.md](docs/TEMA_PROMPT.md) |
+| Entender como o código é organizado, compilado e salvo | [docs/ARQUITETURA.md](docs/ARQUITETURA.md) |
+| Ver o visual, as camadas, a areia e todas as animações | [docs/DESIGN.md](docs/DESIGN.md) |
+
+O visual todo (cores, fonte do título e texto do selo) está em [frontend/css/tema.css](frontend/css/tema.css): é o único arquivo que precisa mudar para dar outra cara ao site.
+
 ### Pastas
 
-- `frontend/css`: visual
+- `frontend/css`: visual (`estilos.css`) e tema (`tema.css`, só variáveis)
 - `frontend/src/domain`: formato dos dados, regras (datas, validação) e a viagem de exemplo
-- `frontend/src/ui`: telas de visualização (`tela.ts`) e de edição (`editor.ts`)
+- `frontend/src/ui`: telas de visualização (`tela.ts`) e de edição (`editor.ts`), cenas, álbum e recados (`recados.ts`)
 - `frontend/src/app`: cliques, digitação, capa e contagem regressiva
 - `frontend/src/infra`: o que fica salvo no navegador, arquivo e link
 - `frontend/src/shared`: funções de apoio
 - `frontend/js`: JavaScript gerado (não editar)
-- `scripts`: monta a pasta `_site/` publicada na Firebase
+- `scripts`: monta a pasta `_site/` publicada na Firebase (`gerar-site.js`) e gera a textura de areia (`gerar-areia.js`)
+- `docs`: documentação de personalização, arquitetura, design e roteiro de tema para IA
 - `backend`: regras de segurança do banco do Álbum (`firestore.rules`)
 
 ### Como a edição funciona

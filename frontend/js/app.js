@@ -1055,7 +1055,7 @@ const CENAS = [
     '<g transform="translate(170 40)"><path d="M0 52V24q14-4 26-22q12 18 26 22v28Z" fill="#fffdf6"/><path d="M26 2v-12M21-6h10" stroke="#5c3a20" stroke-width="2"/><path d="M19 52V38a7 7 0 0 1 14 0v14Z" fill="#6b4526"/></g>' + coqueiro(70) + coqueiro(330, .8)
 ];
 // Com mais de cinco dias, as cenas se repetem.
-const cena = (dia) => { const i = dia % CENAS.length; return `<svg class="cena" viewBox="0 0 400 120" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Toque para ver o sol se mexer"><rect width="400" height="120" fill="#bfe3ea"/><circle class="sol" cx="${40 + i * 80}" cy="30" r="17" fill="#ffd66b"/><rect y="76" width="400" height="44" fill="#1f8a94"/><path class="onda" d="M-40 80q20-8 40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0v8H-40Z" fill="#2a9ca0"/><path d="M0 108q100-12 200 0t200-4v16H0Z" fill="#efd9a8"/>${CENAS[i]}</svg>`; };
+const cena = (dia) => { const i = dia % CENAS.length; return `<svg class="cena" viewBox="0 0 400 120" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Toque para ver o sol se mexer"><rect width="400" height="120" fill="#bfe3ea"/><circle class="sol" cx="${40 + i * 80}" cy="30" r="17" fill="#ffd66b"/><rect y="76" width="400" height="44" fill="#1f8a94"/><path class="onda" d="M-40 80q20-8 40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0v8H-40Z" fill="#2a9ca0"/><path d="M0 108q100-12 200 0t200-4v16H0Z" fill="#efd9a8"/><path d="M0 108q100-12 200 0t200-4v16H0Z" fill="url(#graosAreia)"/><path d="M0 108q100-12 200 0t200-4" fill="none" stroke="#c9a468" stroke-width="1.6" opacity=".5"/>${CENAS[i]}</svg>`; };
 // ---------- faixa da maré seca: 2 h antes e 2 h depois da maré mais baixa ----------
 const mare = (d) => d.mareBaixa
     ? `<div class="mare"><div class="faixa"><span></span></div><div class="horas"><span>${somarHora(d.mareBaixa, -120)}</span><b>${formatarHora(d.mareBaixa)} mais seca</b><span>${somarHora(d.mareBaixa, 120)}</span></div></div>`
@@ -1198,7 +1198,7 @@ function renderProgresso() {
     const n = ids.filter((id) => feitos.has(id)).length;
     const fr = ids.length ? n / ids.length : 0;
     $("#progTxt").textContent = ids.length ? `${n} de ${ids.length} concluídas (${Math.round(fr * 100)}%)` : "Ainda não há paradas.";
-    $("#progBar").style.left = `calc(${fr * 100}% - ${fr * 40}px)`;
+    $("#progBar").style.left = `calc(${fr * 100}% - ${fr * 64}px)`;
     $("#filtros").innerHTML = [["todas", "Todas"], ["pendentes", "Pendentes"], ["feitas", "Feitas"]]
         .map(([v, t]) => `<button data-f="${v}" class="${filtro === v ? "on" : ""}" aria-pressed="${filtro === v}">${t}</button>`)
         .join("");
@@ -2292,6 +2292,159 @@ async function lerLink() {
         $("#nao").onclick = fechar;
     }
 }
+// ---------- recados: balões de conversa no cabeçalho ----------
+// O balão de baixo é onde se escreve. Enter confirma e cria um balão com o recado;
+// tocar num recado mostra um xizinho para excluí-lo. Tudo fica no navegador.
+const CHAVE_RECADOS = "recados-balao";
+const CHAVE_RECADO_ANTIGO = "recado-balao-1";
+const LIMITE_TEXTO = 140;
+const LIMITE_RECADOS = 6;
+function lerRecados() {
+    try {
+        const bruto = JSON.parse(localStorage.getItem(CHAVE_RECADOS) ?? "[]");
+        if (!Array.isArray(bruto))
+            return [];
+        return bruto
+            .filter((r) => r && typeof r.id === "string" && typeof r.texto === "string")
+            .slice(0, LIMITE_RECADOS);
+    }
+    catch {
+        return [];
+    }
+}
+function salvarRecados(lista) {
+    try {
+        localStorage.setItem(CHAVE_RECADOS, JSON.stringify(lista));
+    }
+    catch {
+        /* sem armazenamento: os recados funcionam, só não ficam guardados */
+    }
+}
+function iniciarRecados() {
+    const lista = document.querySelector("#recadosLista");
+    const txt = document.querySelector("#balaoTxt");
+    if (!lista || !txt)
+        return;
+    let recados = lerRecados();
+    // o texto único da primeira versão vira o primeiro recado
+    try {
+        const antigo = (localStorage.getItem(CHAVE_RECADO_ANTIGO) ?? "").trim();
+        if (antigo && recados.length === 0) {
+            recados = [{ id: "antigo", texto: antigo.slice(0, LIMITE_TEXTO) }];
+            salvarRecados(recados);
+        }
+        localStorage.removeItem(CHAVE_RECADO_ANTIGO);
+    }
+    catch {
+        /* ignora */
+    }
+    let novoId = "";
+    const desenhar = () => {
+        lista.replaceChildren(...recados.map((r) => {
+            const balao = document.createElement("div");
+            balao.className = "balao msg" + (r.id === novoId ? " novo" : "");
+            balao.dataset.id = r.id;
+            balao.tabIndex = 0;
+            const texto = document.createElement("span");
+            texto.className = "msgTxt";
+            texto.textContent = r.texto;
+            const xis = document.createElement("button");
+            xis.type = "button";
+            xis.className = "xis";
+            xis.setAttribute("aria-label", "Excluir recado");
+            xis.textContent = "×";
+            balao.append(texto, xis);
+            return balao;
+        }));
+        const cheio = recados.length >= LIMITE_RECADOS;
+        txt.dataset.vazio = cheio ? "Limite de recados: exclua um para escrever" : "Toque aqui e escreva um recado";
+        txt.contentEditable = cheio ? "false" : "true";
+    };
+    const limparSelecao = () => {
+        lista.querySelectorAll(".msg.sel").forEach((el) => el.classList.remove("sel"));
+    };
+    const alternar = (msg) => {
+        const estava = msg.classList.contains("sel");
+        limparSelecao();
+        if (!estava)
+            msg.classList.add("sel");
+    };
+    const confirmar = () => {
+        const texto = (txt.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, LIMITE_TEXTO);
+        if (!texto || recados.length >= LIMITE_RECADOS)
+            return;
+        const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        recados.push({ id, texto });
+        novoId = id;
+        salvarRecados(recados);
+        txt.textContent = "";
+        desenhar();
+        txt.blur();
+    };
+    // clique num recado: mostra ou esconde o xizinho; clique no xis: exclui
+    lista.addEventListener("click", (e) => {
+        const alvo = e.target;
+        const msg = alvo.closest(".msg");
+        if (!msg)
+            return;
+        e.stopPropagation();
+        if (alvo.closest(".xis")) {
+            recados = recados.filter((r) => r.id !== msg.dataset.id);
+            novoId = "";
+            salvarRecados(recados);
+            desenhar();
+            return;
+        }
+        alternar(msg);
+    });
+    lista.addEventListener("keydown", (e) => {
+        const alvo = e.target;
+        if (alvo.classList.contains("msg") && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            alternar(alvo);
+        }
+        if (e.key === "Escape")
+            limparSelecao();
+    });
+    // clicar em qualquer outro lugar esconde o xizinho
+    document.addEventListener("click", (e) => {
+        if (!e.target.closest(".msg"))
+            limparSelecao();
+    });
+    // escrita: limite de caracteres, texto puro e Enter para confirmar
+    txt.addEventListener("input", () => {
+        const texto = txt.textContent ?? "";
+        if (texto.length > LIMITE_TEXTO) {
+            txt.textContent = texto.slice(0, LIMITE_TEXTO);
+            const sel = window.getSelection();
+            if (sel) {
+                sel.selectAllChildren(txt);
+                sel.collapseToEnd();
+            }
+        }
+    });
+    txt.addEventListener("paste", (e) => {
+        e.preventDefault();
+        const puro = e.clipboardData?.getData("text/plain") ?? "";
+        document.execCommand("insertText", false, puro.replace(/\s+/g, " "));
+    });
+    txt.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            confirmar();
+        }
+    });
+    // teclados de celular que não mandam a tecla Enter
+    txt.addEventListener("beforeinput", (e) => {
+        if (e.inputType === "insertParagraph" || e.inputType === "insertLineBreak") {
+            e.preventDefault();
+            confirmar();
+        }
+    });
+    desenhar();
+}
+iniciarRecados();
+
 // Início da página
 render();
 mostrarPagina();
